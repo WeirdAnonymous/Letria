@@ -25,8 +25,8 @@ LETRIA_AI_FALLBACK_MODEL=
 LETRIA_AI_FALLBACK_BASE_URL=
 LETRIA_AI_FALLBACK_API_KEY=
 
-# Pedidos por endereço visitante, por dia (padrão: 20).
-LETRIA_DAILY_LIMIT_PER_VISITOR=20
+# Pedidos por endereço visitante, por dia (padrão: 500).
+LETRIA_DAILY_LIMIT_PER_VISITOR=500
 ```
 
 Qualquer provedor compatível com a API de chat completions do OpenAI funciona (OpenAI, Groq, Together, OpenRouter, modelos self-hosted, etc.).
@@ -36,7 +36,7 @@ O modelo reserva também precisa ser compatível com essa API. O Letria tenta us
 
 - Projetos, conversas, memória de personagens/universo e textos salvos ficam no `localStorage` do navegador. Não há conta nem sincronização entre dispositivos; limpar os dados do navegador apaga esses registros.
 - O endpoint aplica um limite diário por endereço IP encaminhado pelo host. O contador padrão vive na memória do processo: reiniciar o servidor zera o contador, e várias instâncias não compartilham o mesmo limite. Para impor um limite global em escala, conecte-o a um armazenamento compartilhado ou exija login.
-- O campo de texto aceita até 20.000 caracteres. O servidor retorna avisos diferentes para limite diário, texto/contexto grande, configuração inválida e indisponibilidade do provedor.
+- O campo de texto aceita até 200.000 caracteres. O servidor retorna avisos diferentes para limite diário, texto/contexto grande, configuração inválida e indisponibilidade do provedor.
 
 ## Desenvolvimento
 
