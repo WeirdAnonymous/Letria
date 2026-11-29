@@ -2,12 +2,13 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Moon, Sun, MessageCircleHeart } from "lucide-react";
 import liaAvatar from "@/assets/lia-avatar.jpg";
+import { AccountButton } from "@/components/account-button";
 
-export function Logo() {
+export function Logo({ wordmarkClassName = "" }: { wordmarkClassName?: string }) {
   return (
     <Link to="/" className="flex items-center gap-2">
       <img src="/favicon.svg" alt="" className="h-8 w-8" />
-      <span className="font-serif text-xl font-semibold tracking-tight">Letria</span>
+      <span className={`font-serif text-xl font-semibold tracking-tight ${wordmarkClassName}`}>Letria</span>
     </Link>
   );
 }
@@ -36,15 +37,16 @@ function ThemeToggle() {
 }
 
 export function SiteHeader() {
-  const link = "rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground";
+  const link = "rounded-full px-2 py-1.5 text-[13px] font-medium sm:px-3 sm:text-sm text-muted-foreground transition-colors hover:text-foreground";
   const active = { className: "bg-secondary text-secondary-foreground" };
   return (
     <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4">
-        <Logo />
+        <Logo wordmarkClassName="hidden min-[400px]:inline" />
         <nav className="flex items-center gap-1">
           <Link to="/assistente" className={link} activeProps={active}>Assistente</Link>
           <Link to="/ferramentas" className={link} activeProps={active}>Ferramentas</Link>
+          <AccountButton />
           <ThemeToggle />
         </nav>
       </div>
