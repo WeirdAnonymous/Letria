@@ -63,3 +63,28 @@ npm run dev
 - Contas e sincronização de projetos entre dispositivos
 - Exportação DOCX / PDF
 - Planos gratuito e premium
+
+
+## Conta e sincronização na nuvem (Supabase)
+
+O Letria pode salvar as histórias na nuvem, ligadas a uma conta (e-mail e senha), e sincronizar entre aparelhos.
+
+1. Crie um projeto no Supabase e, no **SQL Editor**, rode:
+
+```sql
+create table public.letria_data (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.letria_data enable row level security;
+create policy "ler o proprio" on public.letria_data for select using (auth.uid() = user_id);
+create policy "criar o proprio" on public.letria_data for insert with check (auth.uid() = user_id);
+create policy "atualizar o proprio" on public.letria_data for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "apagar o proprio" on public.letria_data for delete using (auth.uid() = user_id);
+```
+
+2. A URL do projeto e a chave *publishable* ficam em `src/lib/supabase.ts` (são públicas). Para trocar, use as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`.
+3. Nunca coloque a chave `service_role`/*secret* no código nem no repositório.
+
+Como funciona: os dados continuam salvos no navegador e uma cópia é enviada à nuvem poucos segundos depois de cada mudança. Ao entrar em outro aparelho, as histórias são mescladas (o registro mais recente vence quando o ID é o mesmo). Ao sair da conta, os dados são removidos do aparelho e continuam na nuvem. Limitações: ainda não há recuperação de senha por e-mail, e usar o Letria não exige login.

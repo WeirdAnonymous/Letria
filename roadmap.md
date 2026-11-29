@@ -10,6 +10,7 @@
 - [x] Ditado e leitura em voz alta pelo navegador
 - [x] Importação local de TXT, DOCX e PDF com texto selecionável
 - [x] Histórico de versões, meta diária de palavras e controle de criatividade
+- [x] Conta (e-mail e senha) com sincronização das histórias na nuvem (Supabase)
 - [ ] Estúdio de escrita (editor, capítulos, personagens, universos, linha do tempo, mapa de relações, versões) — precisa de contas e armazenamento
 - [ ] Contas e sincronização de projetos entre dispositivos
 - [ ] Exportação DOCX/PDF
