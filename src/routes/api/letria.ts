@@ -4,6 +4,7 @@ import { MAX_INPUT_CHARS } from "@/lib/local-data";
 import { MODES, TOOLS } from "@/lib/letria-prompts";
 import { LetriaAiError, streamLetria } from "@/lib/letria-ai.server";
 import { consumeDailyRequest, getVisitorKey } from "@/lib/rate-limit.server";
+import { getUserIdFromRequest, isLoginRequired } from "@/lib/auth.server";
 
 const modeIds = Object.keys(MODES) as [keyof typeof MODES, ...(keyof typeof MODES)[]];
 const toolIds = Object.keys(TOOLS) as [keyof typeof TOOLS, ...(keyof typeof TOOLS)[]];
@@ -39,6 +40,7 @@ const errorMessages: Record<string, string> = {
   DAILY_LIMIT: "Este endereço de rede atingiu o limite diário de pedidos. Tente novamente amanhã.",
   INVALID_REQUEST: "O pedido está inválido ou grande demais. Revise o texto e tente novamente.",
   ORIGIN_NOT_ALLOWED: "Este pedido veio de um endereço não autorizado.",
+  LOGIN_REQUIRED: "Entre na sua conta (ícone de pessoa no topo) para conversar com a Lia.",
 };
 
 async function readRequestBody(request: Request, maxBytes: number) {
@@ -82,6 +84,9 @@ export const Route = createFileRoute("/api/letria")({
           }
         }
 
+        const userId = await getUserIdFromRequest(request);
+        if (!userId && isLoginRequired()) return jsonError("LOGIN_REQUIRED", 401);
+
         const raw = await readRequestBody(request, 5_000_000).catch(() => null);
         if (raw === null) return jsonError("TEXT_TOO_LARGE", 413);
         let body: unknown;
@@ -111,7 +116,7 @@ export const Route = createFileRoute("/api/letria")({
           }
         }
 
-        const usage = consumeDailyRequest(getVisitorKey(request));
+        const usage = consumeDailyRequest(userId ? `user:${userId}` : getVisitorKey(request));
         if (!usage.allowed) {
           const tomorrow = new Date();
           tomorrow.setUTCHours(24, 0, 0, 0);
