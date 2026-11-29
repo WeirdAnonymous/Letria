@@ -47,7 +47,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
-        </p><pre className="mt-3 max-w-full overflow-auto whitespace-pre-wrap break-words text-left text-xs text-muted-foreground">{String(error?.message ?? error)}</pre>
+        </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
