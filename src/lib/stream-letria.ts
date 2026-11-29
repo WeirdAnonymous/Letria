@@ -11,7 +11,7 @@ export type LetriaClientErrorCode =
 const CLIENT_MESSAGES: Record<LetriaClientErrorCode, string> = {
   AI_NOT_CONFIGURED: "A configuração da IA precisa ser verificada. Avise a pessoa responsável pelo Letria.",
   TEXT_TOO_LARGE: "O texto ficou grande demais para o modelo. Reduza o conteúdo e tente novamente.",
-  MODEL_LIMIT: "O provedor atingiu o limite de uso. Configure um modelo reserva ou tente novamente mais tarde.",
+  MODEL_LIMIT: "O provedor atingiu o limite de uso. Tente novamente mais tarde.",
   MODEL_UNAVAILABLE: "O modelo está fora do ar ou a conexão foi interrompida. Tente novamente em alguns minutos.",
   AI_PROVIDER_ERROR: "O provedor de IA não aceitou este pedido. Revise o texto ou tente novamente.",
   DAILY_LIMIT: "Este endereço de rede atingiu o limite diário de pedidos. Tente novamente amanhã.",

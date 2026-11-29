@@ -31,7 +31,12 @@ export class LetriaAiError extends Error {
   }
 }
 
-type ChatInput = { mode: ModeId; messages: ChatMsg[]; memory?: ProjectMemory };
+type ChatInput = {
+  mode: ModeId;
+  messages: ChatMsg[];
+  memory?: ProjectMemory;
+  creativity?: number;
+};
 type ToolInput = { tool: ToolId; text: string; instructions: string };
 type LetriaInput = ChatInput | ToolInput;
 type Provider = { baseUrl: string; apiKey: string; model: string };
@@ -51,21 +56,11 @@ function projectMemoryPrompt(memory?: ProjectMemory) {
     .join("\n\n")}`;
 }
 
-function getProviderConfig(): { primary: Provider; fallback?: Provider } {
-  const baseUrl = (process.env.LETRIA_AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
-  const apiKey = process.env.LETRIA_AI_API_KEY || "";
-  const model = process.env.LETRIA_AI_MODEL || "gpt-4o-mini";
-  const fallbackModel = process.env.LETRIA_AI_FALLBACK_MODEL;
-  const fallbackKey = process.env.LETRIA_AI_FALLBACK_API_KEY || apiKey;
-  const fallbackBaseUrl = (
-    process.env.LETRIA_AI_FALLBACK_BASE_URL || baseUrl
-  ).replace(/\/$/, "");
-
+function getProviderConfig(): Provider {
   return {
-    primary: { baseUrl, apiKey, model },
-    ...(fallbackModel && fallbackKey
-      ? { fallback: { baseUrl: fallbackBaseUrl, apiKey: fallbackKey, model: fallbackModel } }
-      : {}),
+    baseUrl: (process.env.LETRIA_AI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, ""),
+    apiKey: process.env.LETRIA_AI_API_KEY || "",
+    model: process.env.LETRIA_AI_MODEL || "gpt-4o-mini",
   };
 }
 
@@ -85,17 +80,11 @@ function providerError(status: number, responseText: string) {
   return new LetriaAiError("AI_PROVIDER_ERROR", "O provedor de IA rejeitou este pedido.");
 }
 
-function canRetryWithFallback(error: unknown) {
-  return (
-    error instanceof LetriaAiError &&
-    (error.code === "MODEL_LIMIT" || error.code === "MODEL_UNAVAILABLE")
-  );
-}
-
 async function requestProvider(
   provider: Provider,
   messages: ProviderMessage[],
   signal?: AbortSignal,
+  creativity = 60,
 ) {
   if (signal?.aborted) throw new LetriaAiError("CANCELLED", "Pedido cancelado.");
   let response: Response;
@@ -106,7 +95,12 @@ async function requestProvider(
         "Content-Type": "application/json",
         Authorization: `Bearer ${provider.apiKey}`,
       },
-      body: JSON.stringify({ model: provider.model, stream: true, messages }),
+      body: JSON.stringify({
+        model: provider.model,
+        stream: true,
+        temperature: 0.2 + (Math.max(0, Math.min(100, creativity)) / 100) * 0.8,
+        messages,
+      }),
       ...(signal ? { signal } : {}),
     });
   } catch {
@@ -130,6 +124,7 @@ async function requestProvider(
 export async function streamLetria(input: LetriaInput, signal?: AbortSignal) {
   let system: string;
   let messages: ChatMsg[];
+  let creativity = 60;
   if ("tool" in input) {
     system = `${LIA}\nFerramenta "${TOOLS[input.tool].label}": ${TOOLS[input.tool].prompt} Não inclua saudações nem comentários extras.`;
     messages = [
@@ -141,29 +136,20 @@ export async function streamLetria(input: LetriaInput, signal?: AbortSignal) {
   } else {
     system = `${LIA}\n${MODE_RULES[input.mode]} (${MODES[input.mode].hint})${projectMemoryPrompt(input.memory)}`;
     messages = input.messages;
+    creativity = input.creativity ?? 60;
   }
 
-  const { primary, fallback } = getProviderConfig();
-  if (!primary.apiKey) {
+  const provider = getProviderConfig();
+  if (!provider.apiKey) {
     throw new LetriaAiError("AI_NOT_CONFIGURED", "A chave do provedor de IA não está configurada.");
   }
 
-  let response: Response;
-  try {
-    response = await requestProvider(primary, [{ role: "system", content: system }, ...messages], signal);
-  } catch (error) {
-    if (!fallback || !canRetryWithFallback(error)) throw error;
-    console.info("letria ai: primary provider unavailable; trying configured fallback");
-    try {
-      response = await requestProvider(
-        fallback,
-        [{ role: "system", content: system }, ...messages],
-        signal,
-      );
-    } catch (fallbackError) {
-      throw fallbackError;
-    }
-  }
+  const response = await requestProvider(
+    provider,
+    [{ role: "system", content: system }, ...messages],
+    signal,
+    creativity,
+  );
 
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
