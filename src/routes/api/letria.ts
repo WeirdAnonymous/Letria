@@ -17,7 +17,7 @@ const schema = z.union([
   z.object({
     mode: z.enum(modeIds),
     messages: z
-      .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(60000) }))
+      .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(200000) }))
       .min(1)
       .max(400),
     memory: memorySchema.optional(),
@@ -81,7 +81,7 @@ export const Route = createFileRoute("/api/letria")({
           }
         }
 
-        const raw = await readRequestBody(request, 750_000).catch(() => null);
+        const raw = await readRequestBody(request, 1_500_000).catch(() => null);
         if (raw === null) return jsonError("TEXT_TOO_LARGE", 413);
         let body: unknown;
         try {
@@ -104,7 +104,7 @@ export const Route = createFileRoute("/api/letria")({
           if (
             !latestUserMessage ||
             latestUserMessage.content.length > MAX_INPUT_CHARS ||
-            totalChars + memoryChars > 120_000
+            totalChars + memoryChars > 600_000
           ) {
             return jsonError("TEXT_TOO_LARGE", 413);
           }
