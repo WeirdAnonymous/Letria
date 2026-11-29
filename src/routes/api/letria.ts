@@ -21,6 +21,7 @@ const schema = z.union([
       .min(1)
       .max(400),
     memory: memorySchema.optional(),
+    creativity: z.number().min(0).max(100).optional(),
   }),
   z.object({
     tool: z.enum(toolIds),
@@ -32,7 +33,7 @@ const schema = z.union([
 const errorMessages: Record<string, string> = {
   AI_NOT_CONFIGURED: "A configuração da IA precisa ser verificada. Avise a pessoa responsável pelo Letria.",
   TEXT_TOO_LARGE: `O texto ou o contexto ficou grande demais para o modelo. Reduza o conteúdo e tente novamente (máximo de ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres no campo).`,
-  MODEL_LIMIT: "O provedor atingiu o limite de uso. Configure um modelo reserva ou tente novamente mais tarde.",
+  MODEL_LIMIT: "O provedor atingiu o limite de uso. Tente novamente mais tarde.",
   MODEL_UNAVAILABLE: "Os modelos de IA estão temporariamente fora do ar. Tente novamente em alguns minutos.",
   AI_PROVIDER_ERROR: "O provedor de IA não aceitou o pedido. Revise o texto ou tente novamente.",
   DAILY_LIMIT: "Este endereço de rede atingiu o limite diário de pedidos. Tente novamente amanhã.",
@@ -81,7 +82,7 @@ export const Route = createFileRoute("/api/letria")({
           }
         }
 
-        const raw = await readRequestBody(request, 1_500_000).catch(() => null);
+        const raw = await readRequestBody(request, 5_000_000).catch(() => null);
         if (raw === null) return jsonError("TEXT_TOO_LARGE", 413);
         let body: unknown;
         try {
@@ -104,7 +105,7 @@ export const Route = createFileRoute("/api/letria")({
           if (
             !latestUserMessage ||
             latestUserMessage.content.length > MAX_INPUT_CHARS ||
-            totalChars + memoryChars > 600_000
+            totalChars + memoryChars > 800_000
           ) {
             return jsonError("TEXT_TOO_LARGE", 413);
           }
