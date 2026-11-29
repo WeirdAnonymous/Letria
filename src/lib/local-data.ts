@@ -1,4 +1,5 @@
 import { MODES, type ModeId } from "@/lib/letria-prompts";
+import { markLocalChange } from "@/lib/sync-state";
 
 export const MAX_INPUT_CHARS = 200_000;
 export const DAILY_WORD_GOAL_DEFAULT = 500;
@@ -220,7 +221,11 @@ function normalizeProjects(values: unknown[]): WritingProject[] {
 export function writeProjects(projects: WritingProject[]) {
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+    const json = JSON.stringify(projects);
+    if (window.localStorage.getItem(PROJECTS_KEY) !== json) {
+      window.localStorage.setItem(PROJECTS_KEY, json);
+      markLocalChange();
+    }
     return true;
   } catch {
     return false;
@@ -234,7 +239,11 @@ export function readDrafts(): SavedDraft[] {
 export function writeDrafts(drafts: SavedDraft[]) {
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
+    const json = JSON.stringify(drafts);
+    if (window.localStorage.getItem(DRAFTS_KEY) !== json) {
+      window.localStorage.setItem(DRAFTS_KEY, json);
+      markLocalChange();
+    }
     return true;
   } catch {
     return false;
@@ -256,7 +265,11 @@ export function readToolVersions(): ToolVersion[] {
 export function writeToolVersions(versions: ToolVersion[]) {
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(TOOL_VERSIONS_KEY, JSON.stringify(versions));
+    const json = JSON.stringify(versions);
+    if (window.localStorage.getItem(TOOL_VERSIONS_KEY) !== json) {
+      window.localStorage.setItem(TOOL_VERSIONS_KEY, json);
+      markLocalChange();
+    }
     return true;
   } catch {
     return false;
@@ -291,7 +304,11 @@ export function readToolWorkspace(): ToolWorkspace | null {
 export function writeToolWorkspace(workspace: ToolWorkspace) {
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(TOOL_WORKSPACE_KEY, JSON.stringify(workspace));
+    const json = JSON.stringify(workspace);
+    if (window.localStorage.getItem(TOOL_WORKSPACE_KEY) !== json) {
+      window.localStorage.setItem(TOOL_WORKSPACE_KEY, json);
+      markLocalChange();
+    }
     return true;
   } catch {
     return false;
@@ -375,4 +392,15 @@ export function parseBackup(text: string): LetriaBackup | null {
 
 export function makeSavedDraft(input: Omit<SavedDraft, "id" | "savedAt">): SavedDraft {
   return { ...input, id: makeId(), savedAt: new Date().toISOString() };
+}
+
+export function clearLocalLetriaData() {
+  if (typeof window === "undefined") return;
+  for (const key of [PROJECTS_KEY, DRAFTS_KEY, TOOL_WORKSPACE_KEY, TOOL_VERSIONS_KEY]) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // ignora
+    }
+  }
 }
