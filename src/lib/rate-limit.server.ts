@@ -3,8 +3,8 @@ type Usage = { date: string; count: number };
 const usageByVisitor = new Map<string, Usage>();
 
 function configuredDailyLimit() {
-  const value = Number(process.env.LETRIA_DAILY_LIMIT_PER_VISITOR ?? 20);
-  return Number.isInteger(value) && value > 0 ? value : 20;
+  const value = Number(process.env.LETRIA_DAILY_LIMIT_PER_VISITOR ?? 500);
+  return Number.isInteger(value) && value > 0 ? value : 500;
 }
 
 export function consumeDailyRequest(visitor: string, now = new Date()) {
@@ -34,9 +34,9 @@ export function consumeDailyRequest(visitor: string, now = new Date()) {
 
 export function getVisitorKey(request: Request) {
   const address =
-    request.headers.get("cf-connecting-ip") ??
     request.headers.get("x-real-ip") ??
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    request.headers.get("cf-connecting-ip") ??
     "unknown";
   return address.slice(0, 128);
 }
