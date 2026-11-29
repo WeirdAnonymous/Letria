@@ -1,6 +1,6 @@
 import type { ModeId } from "@/lib/letria-prompts";
 
-export const MAX_INPUT_CHARS = 20_000;
+export const MAX_INPUT_CHARS = 200_000;
 const PROJECTS_KEY = "letria.projects.v1";
 const DRAFTS_KEY = "letria.drafts.v1";
 const TOOL_WORKSPACE_KEY = "letria.tools-workspace.v1";
