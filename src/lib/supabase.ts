@@ -1,14 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-
-// A URL do projeto e a chave "publishable" são públicas por natureza: quem protege
-// os dados são as regras de acesso (RLS) criadas no Supabase. Dá para trocar os
-// valores pelas variáveis VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY.
-const SUPABASE_URL =
-  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
-  "https://gjjjpfnvluuyrtvkhteh.supabase.co";
-const SUPABASE_KEY =
-  (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ||
-  "sb_publishable_-AU1mQGFtjyIcwFAyAF3KQ_mT47SMkV";
+import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase-config";
 
 let client: SupabaseClient | null = null;
 
@@ -17,8 +8,21 @@ export function getSupabase(): SupabaseClient | null {
   if (typeof window === "undefined") return null;
   if (!client) {
     client = createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      // detectSessionInUrl: necessário para o retorno do login com Google e
+      // para o link de "esqueci a senha" enviado por e-mail.
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
     });
   }
   return client;
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? null;
+  } catch {
+    return null;
+  }
 }

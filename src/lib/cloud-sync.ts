@@ -34,6 +34,7 @@ export type CloudStatus = {
   state: "signed-out" | "idle" | "syncing" | "saved" | "error";
   message: string;
   lastSavedAt: string | null;
+  recovery: boolean;
 };
 
 export const SERVER_CLOUD_STATUS: CloudStatus = {
@@ -42,6 +43,7 @@ export const SERVER_CLOUD_STATUS: CloudStatus = {
   state: "signed-out",
   message: "",
   lastSavedAt: null,
+  recovery: false,
 };
 
 let status: CloudStatus = SERVER_CLOUD_STATUS;
@@ -355,7 +357,7 @@ function handleUser(user: User | null) {
   if (!user) {
     stopAuto?.();
     currentUserId = null;
-    setStatus({ ready: true, email: null, state: "signed-out", message: "", lastSavedAt: null });
+    setStatus({ ready: true, email: null, state: "signed-out", message: "", lastSavedAt: null, recovery: false });
     return;
   }
   if (user.id === currentUserId) {
@@ -377,7 +379,8 @@ export function initCloudSync() {
     setStatus({ ready: true });
     return;
   }
-  supabase.auth.onAuthStateChange((_event, session) => {
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") setStatus({ recovery: true });
     // Adia a chamada: não se deve usar o Supabase de dentro deste callback.
     window.setTimeout(() => handleUser(session?.user ?? null), 0);
   });
@@ -409,6 +412,11 @@ function translateAuthError(error: unknown) {
   if (/email not confirmed/i.test(message)) return "Esse e-mail ainda não foi confirmado.";
   if (/rate limit|too many/i.test(message)) return "Muitas tentativas. Espere um pouco e tente de novo.";
   if (/invalid.*email|unable to validate email/i.test(message)) return "E-mail inválido.";
+  if (/provider is not enabled|unsupported provider/i.test(message)) {
+    return "O login com Google ainda não está ativado no Supabase.";
+  }
+  if (/different from the old password/i.test(message)) return "A nova senha precisa ser diferente da antiga.";
+  if (/weak|easy to guess|pwned/i.test(message)) return "Essa senha é fraca demais. Escolha outra.";
   if (/signups? not allowed/i.test(message)) return "Novos cadastros estão desativados no momento.";
   if (/failed to fetch|network|load failed/i.test(message)) return "Sem conexão. Verifique a internet e tente de novo.";
   return "Não consegui concluir agora. Tente de novo.";
@@ -446,4 +454,30 @@ export async function signOutFromAccount(options: { force?: boolean } = {}): Pro
   }
   window.location.reload();
   return "done";
+}
+
+export async function signInWithGoogle() {
+  const supabase = getSupabase();
+  if (!supabase) return "Não foi possível entrar neste ambiente.";
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: window.location.origin },
+  });
+  return error ? translateAuthError(error) : null;
+}
+
+export async function requestPasswordReset(email: string) {
+  const supabase = getSupabase();
+  if (!supabase) return "Não foi possível enviar o e-mail neste ambiente.";
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+  return error ? translateAuthError(error) : null;
+}
+
+export async function updatePassword(password: string) {
+  const supabase = getSupabase();
+  if (!supabase) return "Não foi possível alterar a senha neste ambiente.";
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return translateAuthError(error);
+  setStatus({ recovery: false });
+  return null;
 }

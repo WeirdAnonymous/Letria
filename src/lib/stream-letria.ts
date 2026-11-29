@@ -1,3 +1,5 @@
+import { getAccessToken } from "@/lib/supabase";
+
 export type LetriaClientErrorCode =
   | "AI_NOT_CONFIGURED"
   | "TEXT_TOO_LARGE"
@@ -6,7 +8,8 @@ export type LetriaClientErrorCode =
   | "AI_PROVIDER_ERROR"
   | "DAILY_LIMIT"
   | "INVALID_REQUEST"
-  | "ORIGIN_NOT_ALLOWED";
+  | "ORIGIN_NOT_ALLOWED"
+  | "LOGIN_REQUIRED";
 
 const CLIENT_MESSAGES: Record<LetriaClientErrorCode, string> = {
   AI_NOT_CONFIGURED: "A configuração da IA precisa ser verificada. Avise a pessoa responsável pelo Letria.",
@@ -17,6 +20,7 @@ const CLIENT_MESSAGES: Record<LetriaClientErrorCode, string> = {
   DAILY_LIMIT: "Este endereço de rede atingiu o limite diário de pedidos. Tente novamente amanhã.",
   INVALID_REQUEST: "O pedido está inválido. Revise o texto e tente novamente.",
   ORIGIN_NOT_ALLOWED: "Este pedido veio de um endereço não autorizado.",
+  LOGIN_REQUIRED: "Entre na sua conta (ícone de pessoa no topo) para conversar com a Lia.",
 };
 
 export class LetriaClientError extends Error {
@@ -35,10 +39,14 @@ export async function streamLetria(
   signal?: AbortSignal,
 ) {
   let res: Response;
+  const token = await getAccessToken();
   try {
     res = await fetch("/api/letria", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify(body),
       ...(signal ? { signal } : {}),
     });
@@ -60,6 +68,7 @@ export async function streamLetria(
       "DAILY_LIMIT",
       "INVALID_REQUEST",
       "ORIGIN_NOT_ALLOWED",
+      "LOGIN_REQUIRED",
     ];
     const code =
       payload?.code && knownCodes.includes(payload.code as LetriaClientErrorCode)
