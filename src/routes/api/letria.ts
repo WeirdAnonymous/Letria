@@ -6,8 +6,8 @@ import { streamLetria } from "@/lib/letria-ai.server";
 const modeIds = Object.keys(MODES) as [keyof typeof MODES, ...(keyof typeof MODES)[]];
 const toolIds = Object.keys(TOOLS) as [keyof typeof TOOLS, ...(keyof typeof TOOLS)[]];
 const schema = z.union([
-  z.object({ mode: z.enum(modeIds), messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(20000) })).min(1).max(40) }),
-  z.object({ tool: z.enum(toolIds), text: z.string().min(1).max(30000), instructions: z.string().max(2000) }),
+  z.object({ mode: z.enum(modeIds), messages: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(200000) })).min(1).max(400) }),
+  z.object({ tool: z.enum(toolIds), text: z.string().min(1).max(300000), instructions: z.string().max(20000) }),
 ]);
 
 export const Route = createFileRoute("/api/letria")({
