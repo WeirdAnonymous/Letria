@@ -88,3 +88,9 @@ create policy "apagar o proprio" on public.letria_data for delete using (auth.ui
 3. Nunca coloque a chave `service_role`/*secret* no código nem no repositório.
 
 Como funciona: os dados continuam salvos no navegador e uma cópia é enviada à nuvem poucos segundos depois de cada mudança. Ao entrar em outro aparelho, as histórias são mescladas (o registro mais recente vence quando o ID é o mesmo). Ao sair da conta, os dados são removidos do aparelho e continuam na nuvem. Limitações: ainda não há recuperação de senha por e-mail, e usar o Letria não exige login.
+
+### Login com Google, recuperar senha e exigir login
+
+- **Login com Google:** ative o provedor Google no Supabase (Authentication → Sign In / Providers → Google) com um Client ID e Secret criados no Google Cloud. A URI de retorno a cadastrar no Google é `https://SEU-PROJETO.supabase.co/auth/v1/callback`.
+- **Recuperar senha e retorno do login:** no Supabase, em Authentication → URL Configuration, coloque o endereço do site em *Site URL* e em *Redirect URLs*.
+- **Exigir login para usar a Lia:** defina na Vercel `LETRIA_REQUIRE_LOGIN=true` e faça um novo deploy. Com login, o limite diário passa a ser por conta (`LETRIA_DAILY_LIMIT_PER_VISITOR`) em vez de por endereço de rede. Sem a variável, o uso continua livre.

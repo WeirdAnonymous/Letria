@@ -11,6 +11,7 @@
 - [x] Importação local de TXT, DOCX e PDF com texto selecionável
 - [x] Histórico de versões, meta diária de palavras e controle de criatividade
 - [x] Conta (e-mail e senha) com sincronização das histórias na nuvem (Supabase)
+- [x] Login com Google, recuperação de senha por e-mail e opção de exigir login para usar a Lia
 - [ ] Estúdio de escrita (editor, capítulos, personagens, universos, linha do tempo, mapa de relações, versões) — precisa de contas e armazenamento
 - [ ] Contas e sincronização de projetos entre dispositivos
 - [ ] Exportação DOCX/PDF
