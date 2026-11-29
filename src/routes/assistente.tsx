@@ -3,23 +3,44 @@ import { useRef, useState, useEffect } from "react";
 import {
   BookOpen,
   Copy,
-  FolderPlus,
+  History,
+  Mic,
+  MicOff,
+  Paperclip,
   RotateCcw,
   Send,
+  SlidersHorizontal,
+  Sparkles,
   Square,
+  Target,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
-import { MODES, type ModeId } from "@/lib/letria-prompts";
-import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
-import {
-  createProject,
-  MAX_INPUT_CHARS,
-  readProjects,
-  writeProjects,
-  type StoredMessage,
-  type WritingProject,
-} from "@/lib/local-data";
+import { ChatHistorySheet } from "@/components/chat-history-sheet";
 import { Markdown } from "@/components/markdown";
 import { LiaAvatar } from "@/components/site-chrome";
+import { extractDocumentText } from "@/lib/document-extract";
+import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
+import { MODES, type ModeId } from "@/lib/letria-prompts";
+import {
+  createBackupSnapshot,
+  createId,
+  createProject,
+  localDateKey,
+  MAX_INPUT_CHARS,
+  parseBackup,
+  readDrafts,
+  readProjects,
+  readToolWorkspace,
+  readToolVersions,
+  writeDrafts,
+  writeProjects,
+  writeToolWorkspace,
+  writeToolVersions,
+  type StoredMessage,
+  type TextVersion,
+  type WritingProject,
+} from "@/lib/local-data";
 
 export const Route = createFileRoute("/assistente")({
   head: () => ({
@@ -35,12 +56,126 @@ export const Route = createFileRoute("/assistente")({
   component: Assistente,
 });
 
+type RecognitionEventLike = {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+};
+type RecognitionErrorLike = { error?: string };
+type BrowserRecognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: RecognitionEventLike) => void) | null;
+  onerror: ((event: RecognitionErrorLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type BrowserRecognitionConstructor = new () => BrowserRecognition;
+type SpeechWindow = Window & {
+  SpeechRecognition?: BrowserRecognitionConstructor;
+  webkitSpeechRecognition?: BrowserRecognitionConstructor;
+};
+
 const starters = [
   "Quero começar a escrever um livro, mas não sei por onde começar.",
   "Me ajude a criar um personagem misterioso.",
   "Preciso escrever um e-mail profissional.",
   "Me dê ideias para um conto de terror.",
 ];
+
+const genreTemplates = [
+  {
+    id: "romance",
+    label: "Romance",
+    text: "Quero criar uma história de romance. Ajude-me a desenvolver protagonistas com química, um conflito emocional convincente e um arco romântico gradual. Comece propondo três premissas diferentes.",
+  },
+  {
+    id: "terror",
+    label: "Terror",
+    text: "Quero criar uma história de terror. Priorize atmosfera, tensão crescente e personagens com algo a perder. Evite sustos gratuitos; proponha três premissas com ameaças diferentes.",
+  },
+  {
+    id: "fantasia",
+    label: "Fantasia",
+    text: "Quero criar uma história de fantasia. Ajude-me a definir um mundo com regras claras, uma protagonista com um objetivo urgente e um conflito que afete esse universo. Proponha três premissas.",
+  },
+  {
+    id: "misterio",
+    label: "Mistério",
+    text: "Quero criar um mistério com pistas justas, suspeitos com motivos e uma solução surpreendente, mas coerente. Proponha três premissas e indique o segredo central de cada uma.",
+  },
+  {
+    id: "ficcao-cientifica",
+    label: "Ficção científica",
+    text: "Quero criar uma história de ficção científica. Parta de uma ideia especulativa e explore suas consequências humanas, com regras consistentes e um conflito forte. Proponha três premissas.",
+  },
+];
+
+function safeFilename(name: string) {
+  const cleaned = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return cleaned || "letria";
+}
+
+function downloadTextFile(filename: string, content: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function mergeById<T extends { id: string }>(current: T[], imported: T[]) {
+  const merged = new Map(current.map((item) => [item.id, item]));
+  const timestamp = (item: T | undefined) => {
+    const record = item as (T & { updatedAt?: string; savedAt?: string; createdAt?: string }) | undefined;
+    const date = record?.updatedAt ?? record?.savedAt ?? record?.createdAt ?? "";
+    return Date.parse(date) || 0;
+  };
+  for (const item of imported) {
+    const previous = merged.get(item.id);
+    if (!previous || timestamp(item) >= timestamp(previous)) merged.set(item.id, item);
+  }
+  return [...merged.values()];
+}
+
+function projectAsText(project: WritingProject) {
+  const memory = [
+    ["Sinopse", project.memory.synopsis],
+    ["Universo", project.memory.world],
+    ["Personagens", project.memory.characters],
+    ["Continuidade", project.memory.continuity],
+  ].filter(([, value]) => value);
+  const conversation = project.messages
+    .map((message) => `${message.role === "user" ? "Você" : "Lia"}:\n${message.content}`)
+    .join("\n\n---\n\n");
+  return [
+    `# ${project.title}`,
+    `Exportado em ${new Date().toLocaleString("pt-BR")}`,
+    "",
+    "## Memória do projeto",
+    ...memory.map(([label, value]) => `${label}:\n${value}`),
+    "",
+    "## Conversa",
+    conversation,
+    "",
+  ].join("\n");
+}
+
+function textForSpeech(text: string) {
+  return text
+    .replace(/```[\s\S]*?```/g, "Bloco de código omitido.")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[#*_~>`]/g, "")
+    .replace(/^\s*[-+]\s+/gm, "")
+    .replace(/^\s*\d+[.)]\s+/gm, "")
+    .trim();
+}
 
 function Assistente() {
   const [projects, setProjects] = useState<WritingProject[]>([]);
@@ -51,13 +186,33 @@ function Assistente() {
   const [notice, setNotice] = useState("");
   const [storageWarning, setStorageWarning] = useState(false);
   const [copiedId, setCopiedId] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [speakingId, setSpeakingId] = useState("");
+  const [listening, setListening] = useState(false);
+  const [selectedGenre, setSelectedGenre] = useState("fantasia");
   const abortRef = useRef<AbortController | null>(null);
+  const recognitionRef = useRef<BrowserRecognition | null>(null);
+  const dictationBaseRef = useRef("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const activeProject = projects.find((project) => project.id === activeId);
+  const today = localDateKey();
+  const wordsToday =
+    activeProject?.dailyWordProgress.date === today
+      ? activeProject.dailyWordProgress.words
+      : 0;
+  const hasStoryResponse = Boolean(
+    activeProject?.messages.some(
+      (message, index) => index > 0 && message.role === "assistant" && message.content && !message.error,
+    ),
+  );
 
   useEffect(() => {
     const saved = readProjects();
     const initial = saved.length ? saved : [createProject()];
+    initial.sort(
+      (a, b) => Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+    );
     setProjects(initial);
     setActiveId(initial[0]!.id);
     setHydrated(true);
@@ -70,6 +225,21 @@ function Assistente() {
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [activeProject?.messages]);
+
+  useEffect(() => {
+    window.speechSynthesis?.cancel();
+    setSpeakingId("");
+    recognitionRef.current?.stop();
+    setListening(false);
+  }, [activeId]);
+
+  useEffect(
+    () => () => {
+      recognitionRef.current?.stop();
+      window.speechSynthesis?.cancel();
+    },
+    [],
+  );
 
   function updateProject(id: string, changes: Partial<WritingProject>) {
     setProjects((current) =>
@@ -88,11 +258,89 @@ function Assistente() {
     setActiveId(project.id);
     setInput("");
     setNotice("");
+    setDrawerOpen(false);
+  }
+
+  function renameProject(id: string, title: string) {
+    updateProject(id, { title });
+  }
+
+  function togglePinned(id: string) {
+    const project = projects.find((item) => item.id === id);
+    if (project) updateProject(id, { pinned: !project.pinned });
+  }
+
+  function deleteProject(id: string) {
+    const project = projects.find((item) => item.id === id);
+    if (!project || !window.confirm(`Apagar permanentemente “${project.title}” e sua memória salva?`)) return;
+    const remaining = projects.filter((item) => item.id !== id);
+    const nextProjects = remaining.length ? remaining : [createProject()];
+    setProjects(nextProjects);
+    if (activeId === id) setActiveId(nextProjects[0]!.id);
+    setNotice("");
+  }
+
+  function exportProject(project: WritingProject) {
+    downloadTextFile(
+      `${safeFilename(project.title)}.txt`,
+      projectAsText(project),
+      "text/plain;charset=utf-8",
+    );
+  }
+
+  function downloadBackup() {
+    const backup = createBackupSnapshot();
+    downloadTextFile(
+      `letria-backup-${localDateKey()}.json`,
+      JSON.stringify(backup, null, 2),
+      "application/json;charset=utf-8",
+    );
+    setNotice("Backup baixado. Guarde o arquivo em outro lugar seguro.");
+    setDrawerOpen(false);
+  }
+
+  async function importBackup(file: File) {
+    if (file.size > 50 * 1024 * 1024) {
+      setNotice("O backup ultrapassa o limite de 50 MB.");
+      return;
+    }
+    let backup: ReturnType<typeof parseBackup>;
+    try {
+      backup = parseBackup(await file.text());
+    } catch {
+      setNotice("Não consegui ler este arquivo de backup.");
+      return;
+    }
+    if (!backup) {
+      setNotice("Este arquivo não parece ser um backup válido do Letria.");
+      return;
+    }
+    const mergedProjects = mergeById(projects, backup.projects);
+    const mergedDrafts = mergeById(readDrafts(), backup.drafts);
+    const mergedVersions = mergeById(readToolVersions(), backup.toolVersions);
+    const projectsSaved = writeProjects(mergedProjects);
+    const draftsSaved = writeDrafts(mergedDrafts);
+    const versionsSaved = writeToolVersions(mergedVersions);
+    const workspaceSaved =
+      backup.toolWorkspace === null || writeToolWorkspace(backup.toolWorkspace);
+    setProjects(mergedProjects);
+    if (backup.projects[0]) setActiveId(backup.projects[0].id);
+    setStorageWarning(!projectsSaved);
+    setNotice(
+      projectsSaved && draftsSaved && versionsSaved && workspaceSaved
+        ? `Backup importado: ${backup.projects.length} projeto(s) e ${backup.drafts.length} texto(s) mesclados. IDs diferentes foram preservados; o registro mais recente vence quando há IDs iguais.`
+        : "Parte do backup não coube no armazenamento do navegador. Exporte um backup e libere espaço antes de tentar novamente.",
+    );
+    setDrawerOpen(false);
   }
 
   async function send(
     text: string,
-    options?: { visibleBase?: StoredMessage[]; requestHistory?: StoredMessage[] },
+    options?: {
+      visibleBase?: StoredMessage[];
+      requestHistory?: StoredMessage[];
+      countTowardsGoal?: boolean;
+    },
   ) {
     const trimmed = text.trim();
     const project = projects.find((item) => item.id === activeId);
@@ -112,38 +360,48 @@ function Assistente() {
           .map(({ role, content }) => ({ role, content })),
         { role: "user" as const, content: trimmed },
       ];
-    const userMessage: StoredMessage = {
-      id: crypto.randomUUID(),
-      role: "user",
-      content: trimmed,
-    };
-    const assistantMessage: StoredMessage = {
-      id: crypto.randomUUID(),
-      role: "assistant",
-      content: "",
-    };
+    const userMessage: StoredMessage = { id: createId(), role: "user", content: trimmed };
+    const assistantMessage: StoredMessage = { id: createId(), role: "assistant", content: "" };
     const title =
       project.title === "Nova história"
         ? `${trimmed.slice(0, 44).trim()}${trimmed.length > 44 ? "…" : ""}`
         : project.title;
+    const progressDate = localDateKey();
+    const previousWords =
+      project.dailyWordProgress.date === progressDate ? project.dailyWordProgress.words : 0;
+    const sentWords = trimmed.split(/\s+/).filter(Boolean).length;
+    const dailyWordProgress = {
+      date: progressDate,
+      words:
+        options?.countTowardsGoal === false
+          ? previousWords
+          : previousWords + sentWords,
+    };
+
     updateProject(project.id, {
       title,
       messages: [...visibleBase, userMessage, assistantMessage],
+      dailyWordProgress,
     });
+    recognitionRef.current?.stop();
+    setListening(false);
     setInput("");
     setNotice("");
     setBusy(true);
 
     const controller = new AbortController();
     abortRef.current = controller;
+    let generated = "";
     try {
       await streamLetria(
         {
           mode: project.mode,
+          creativity: project.creativity,
           messages: requestHistory.slice(-30).map(({ role, content }) => ({ role, content })),
           memory: project.memory,
         },
         (chunk) => {
+          generated += chunk;
           setProjects((current) =>
             current.map((item) => {
               if (item.id !== project.id) return item;
@@ -157,6 +415,21 @@ function Assistente() {
         },
         controller.signal,
       );
+      if (!controller.signal.aborted && generated.trim()) {
+        const version: TextVersion = {
+          id: createId(),
+          createdAt: new Date().toISOString(),
+          prompt: trimmed,
+          content: generated,
+        };
+        setProjects((current) =>
+          current.map((item) =>
+            item.id === project.id
+              ? { ...item, versions: [version, ...item.versions].slice(0, 100) }
+              : item,
+          ),
+        );
+      }
     } catch (error) {
       if (!controller.signal.aborted) {
         const message =
@@ -194,7 +467,22 @@ function Assistente() {
         .map(({ role, content }) => ({ role, content })),
       { role: "user" as const, content: userMessage.content },
     ];
-    void send(userMessage.content, { visibleBase, requestHistory });
+    void send(userMessage.content, {
+      visibleBase,
+      requestHistory,
+      countTowardsGoal: false,
+    });
+  }
+
+  function restoreVersion(version: TextVersion) {
+    if (!activeProject) return;
+    const restored: StoredMessage = {
+      id: createId(),
+      role: "assistant",
+      content: version.content,
+    };
+    updateProject(activeProject.id, { messages: [...activeProject.messages, restored] });
+    setNotice("Versão restaurada na conversa.");
   }
 
   async function copyMessage(message: StoredMessage) {
@@ -207,6 +495,75 @@ function Assistente() {
     }
   }
 
+  function toggleSpeech(message: StoredMessage) {
+    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+      setNotice("A leitura em voz alta não está disponível neste navegador.");
+      return;
+    }
+    if (speakingId === message.id) {
+      window.speechSynthesis.cancel();
+      setSpeakingId("");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(textForSpeech(message.content));
+    utterance.lang = "pt-BR";
+    utterance.onend = () => setSpeakingId((current) => current === message.id ? "" : current);
+    utterance.onerror = () => setSpeakingId((current) => current === message.id ? "" : current);
+    setSpeakingId(message.id);
+    window.speechSynthesis.speak(utterance);
+  }
+
+  function toggleDictation() {
+    if (listening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    const speechWindow = window as SpeechWindow;
+    const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
+    if (!Recognition) {
+      setNotice("Ditado não está disponível neste navegador. Tente no Chrome do Android.");
+      return;
+    }
+    const recognition = new Recognition();
+    recognition.lang = "pt-BR";
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    dictationBaseRef.current = input;
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results)
+        .map((result) => result[0]?.transcript ?? "")
+        .join("");
+      const base = dictationBaseRef.current.trim();
+      const next = `${base}${base ? "\n\n" : ""}${transcript}`;
+      if (next.length > MAX_INPUT_CHARS) {
+        setInput(next.slice(0, MAX_INPUT_CHARS));
+        setNotice(`O ditado parou no limite de ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`);
+        recognition.stop();
+        return;
+      }
+      setInput(next);
+    };
+    recognition.onerror = (event) => {
+      setNotice(
+        event.error === "not-allowed"
+          ? "O navegador não autorizou o microfone."
+          : "Não consegui transcrever o áudio. Tente novamente.",
+      );
+      setListening(false);
+    };
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setListening(true);
+      setNotice("Ditado ativo. Toque no microfone novamente para parar.");
+    } catch {
+      setListening(false);
+      setNotice("Não consegui iniciar o microfone. Verifique a permissão do navegador.");
+    }
+  }
+
   function setMemory(field: keyof WritingProject["memory"], value: string) {
     if (!activeProject) return;
     updateProject(activeProject.id, {
@@ -214,35 +571,72 @@ function Assistente() {
     });
   }
 
+  function addGenreTemplate() {
+    const template = genreTemplates.find((item) => item.id === selectedGenre);
+    if (!template) return;
+    const next = [input.trim(), template.text].filter(Boolean).join("\n\n");
+    if (next.length > MAX_INPUT_CHARS) {
+      setNotice("Não há espaço suficiente no campo para inserir este modelo.");
+      return;
+    }
+    setInput(next);
+    setNotice(`Modelo de ${template.label.toLocaleLowerCase("pt-BR")} inserido. Personalize antes de enviar.`);
+  }
+
+  async function attachFile(file: File) {
+    setNotice(`Lendo ${file.name}…`);
+    try {
+      const text = await extractDocumentText(file);
+      const next = [input.trim(), `Trecho do arquivo “${file.name}”:\n\n${text}`]
+        .filter(Boolean)
+        .join("\n\n");
+      if (next.length > MAX_INPUT_CHARS) {
+        setNotice(`O arquivo mais o texto atual ultrapassam ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`);
+        return;
+      }
+      setInput(next);
+      setNotice(`${file.name} foi convertido em texto. Revise antes de enviar.`);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Não consegui ler este arquivo.");
+    }
+  }
+
+  function continueStory() {
+    void send(
+      "Continue a história a partir do último trecho desta conversa. Preserve a voz, o ponto de vista, a continuidade e os fatos da memória do projeto. Não repita o trecho anterior.",
+      { countTowardsGoal: false },
+    );
+  }
+
   return (
     <main className="mx-auto flex h-[calc(100dvh-4rem)] max-w-4xl flex-col px-4">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border py-3">
-        <label className="sr-only" htmlFor="project-picker">Projeto salvo</label>
-        <select
-          id="project-picker"
-          value={activeId}
-          disabled={!hydrated || busy}
-          onChange={(event) => {
-            setActiveId(event.target.value);
+      <div className="flex items-center gap-2 border-b border-border py-2">
+        <ChatHistorySheet
+          projects={projects}
+          activeId={activeId}
+          open={drawerOpen}
+          busy={busy}
+          onOpenChange={setDrawerOpen}
+          onNew={newProject}
+          onSelect={(id) => {
+            if (busy) return;
+            setActiveId(id);
+            setInput("");
             setNotice("");
           }}
-          className="min-w-0 flex-1 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium"
-        >
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>{project.title}</option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={newProject}
-          disabled={!hydrated || busy}
-          className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm hover:bg-accent disabled:opacity-50"
-        >
-          <FolderPlus className="h-4 w-4" /> Novo projeto
-        </button>
-        <span className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">
-          {storageWarning ? "Armazenamento do navegador cheio" : "Salvo neste navegador"}
-        </span>
+          onRename={renameProject}
+          onTogglePinned={togglePinned}
+          onDelete={deleteProject}
+          onExportText={exportProject}
+          onBackup={downloadBackup}
+          onImportBackup={(file) => void importBackup(file)}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{activeProject?.title ?? "Letria"}</p>
+          <p className="text-xs text-muted-foreground">
+            {storageWarning ? "Não foi possível salvar os dados" : "Salvo neste navegador"}
+          </p>
+        </div>
       </div>
 
       {activeProject && (
@@ -260,7 +654,7 @@ function Assistente() {
             ))}
           </div>
 
-          <details className="mb-3 rounded-xl border border-border bg-card/70">
+          <details className="mb-2 rounded-xl border border-border bg-card/70">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
               <BookOpen className="h-4 w-4 text-primary" />
               Memória do projeto
@@ -274,6 +668,101 @@ function Assistente() {
               <p className="text-xs text-muted-foreground sm:col-span-2">
                 A Lia recebe estas notas em cada conversa deste projeto. Elas ficam só neste navegador.
               </p>
+            </div>
+          </details>
+
+          <details className="mb-2 rounded-xl border border-border bg-card/70">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+              <SlidersHorizontal className="h-4 w-4 text-primary" />
+              Meta e criatividade
+            </summary>
+            <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
+              <label className="space-y-2 text-sm">
+                <span className="flex items-center justify-between gap-2 font-medium">
+                  Criatividade
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {activeProject.creativity < 35 ? "Mais contida" : activeProject.creativity > 70 ? "Mais solta" : "Equilibrada"}
+                  </span>
+                </span>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={activeProject.creativity}
+                  onChange={(event) => updateProject(activeProject.id, { creativity: Number(event.target.value) })}
+                  aria-label="Nível de criatividade da Lia"
+                  className="w-full accent-primary"
+                />
+                <span className="block text-xs text-muted-foreground">Ajusta o quanto a Lia explora ideias inesperadas.</span>
+              </label>
+
+              <div className="space-y-2">
+                <label htmlFor="daily-word-goal" className="flex items-center gap-2 text-sm font-medium">
+                  <Target className="h-4 w-4 text-primary" /> Meta diária de palavras
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="daily-word-goal"
+                    type="number"
+                    min="1"
+                    max="100000"
+                    value={activeProject.dailyWordGoal}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (Number.isFinite(value) && value > 0 && value <= 100000) {
+                        updateProject(activeProject.id, { dailyWordGoal: Math.round(value) });
+                      }
+                    }}
+                    className="w-28 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                  />
+                  <span className="text-xs text-muted-foreground">palavras enviadas hoje: {wordsToday.toLocaleString("pt-BR")}</span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Progresso da meta de palavras"
+                  aria-valuemin={0}
+                  aria-valuemax={activeProject.dailyWordGoal}
+                  aria-valuenow={Math.min(wordsToday, activeProject.dailyWordGoal)}
+                  className="h-2 overflow-hidden rounded-full bg-muted"
+                >
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{ width: `${Math.min(100, (wordsToday / activeProject.dailyWordGoal) * 100)}%` }}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">Conta as palavras que você envia nesta conversa hoje.</p>
+              </div>
+            </div>
+          </details>
+
+          <details className="mb-3 rounded-xl border border-border bg-card/70">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+              <History className="h-4 w-4 text-primary" />
+              Versões geradas
+              <span className="ml-auto text-xs font-normal text-muted-foreground">{activeProject.versions.length}</span>
+            </summary>
+            <div className="max-h-64 space-y-2 overflow-y-auto border-t border-border p-3">
+              {activeProject.versions.length === 0 ? (
+                <p className="px-2 py-3 text-sm text-muted-foreground">As respostas concluídas ficam guardadas aqui para você restaurar depois.</p>
+              ) : (
+                activeProject.versions.map((version, index) => (
+                  <div key={version.id} className="flex items-center gap-2 rounded-lg border border-border p-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{version.prompt}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Versão {activeProject.versions.length - index} · {new Date(version.createdAt).toLocaleString("pt-BR")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => restoreVersion(version)}
+                      className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-accent"
+                    >
+                      Restaurar
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </details>
 
@@ -300,6 +789,15 @@ function Assistente() {
                           className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                           <Copy className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleSpeech(message)}
+                          aria-label={speakingId === message.id ? "Parar leitura em voz alta" : "Ouvir resposta"}
+                          title={speakingId === message.id ? "Parar leitura" : "Ouvir resposta"}
+                          className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        >
+                          {speakingId === message.id ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                         </button>
                         {busy && index === activeProject.messages.length - 1 ? (
                           <button
@@ -351,7 +849,7 @@ function Assistente() {
             <div ref={end} />
           </div>
 
-          {notice && <p role="status" className="mb-2 text-sm text-destructive">{notice}</p>}
+          {notice && <p role="status" className="mb-2 text-sm text-muted-foreground">{notice}</p>}
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -359,12 +857,69 @@ function Assistente() {
             }}
             className="mb-24 rounded-2xl bg-card p-2 shadow-elegant ring-1 ring-border sm:mb-6"
           >
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <label className="sr-only" htmlFor="genre-template">Modelo de gênero</label>
+              <select
+                id="genre-template"
+                value={selectedGenre}
+                onChange={(event) => setSelectedGenre(event.target.value)}
+                className="max-w-40 rounded-lg border border-border bg-background px-2 py-1.5 text-xs"
+              >
+                {genreTemplates.map((template) => (
+                  <option key={template.id} value={template.id}>{template.label}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={addGenreTemplate}
+                className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-accent"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Inserir modelo
+              </button>
+              <button
+                type="button"
+                onClick={continueStory}
+                disabled={busy || !hasStoryResponse}
+                className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-accent disabled:opacity-50"
+              >
+                <BookOpen className="h-3.5 w-3.5" /> Continuar história
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={busy}
+                className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-accent disabled:opacity-50"
+              >
+                <Paperclip className="h-3.5 w-3.5" /> Anexar .txt/.docx/.pdf
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                className="hidden"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  if (file) void attachFile(file);
+                  event.currentTarget.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={toggleDictation}
+                disabled={busy}
+                aria-label={listening ? "Parar ditado" : "Ditado por voz"}
+                title={listening ? "Parar ditado" : "Ditado por voz em português"}
+                className={`ml-auto rounded-lg border border-border p-2 hover:bg-accent disabled:opacity-50 ${listening ? "text-primary" : "text-muted-foreground"}`}
+              >
+                {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              </button>
+            </div>
             <div className="flex items-end gap-2">
               <textarea
                 value={input}
                 maxLength={MAX_INPUT_CHARS}
                 onChange={(event) => setInput(event.target.value)}
-                rows={2}
+                rows={3}
                 aria-label="Mensagem para a Lia"
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
@@ -373,19 +928,32 @@ function Assistente() {
                   }
                 }}
                 placeholder="Conte sua ideia para a Lia…"
-                className="min-w-0 flex-1 resize-none bg-transparent px-2 py-1 outline-hidden"
+                className="min-w-0 flex-1 resize-y bg-transparent px-2 py-1 outline-hidden"
               />
-              <button
-                type="submit"
-                disabled={busy || !input.trim()}
-                aria-label="Enviar"
-                className="rounded-xl bg-gradient-primary p-3 text-primary-foreground disabled:opacity-50"
-              >
-                <Send className="h-4 w-4" />
-              </button>
+              {busy ? (
+                <button
+                  type="button"
+                  onClick={() => abortRef.current?.abort()}
+                  aria-label="Parar resposta"
+                  title="Parar"
+                  className="rounded-xl border border-border p-3 text-muted-foreground hover:bg-accent"
+                >
+                  <Square className="h-4 w-4" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!input.trim()}
+                  aria-label="Enviar"
+                  className="rounded-xl bg-gradient-primary p-3 text-primary-foreground disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              )}
             </div>
-            <div className="px-2 pt-1 text-right text-xs text-muted-foreground">
-              {input.length.toLocaleString("pt-BR")} / {MAX_INPUT_CHARS.toLocaleString("pt-BR")}
+            <div className="flex items-center justify-between gap-2 px-2 pt-1 text-xs text-muted-foreground">
+              <span>Arquivos: extraímos texto; imagens e OCR não são enviados.</span>
+              <span>{input.length.toLocaleString("pt-BR")} / {MAX_INPUT_CHARS.toLocaleString("pt-BR")}</span>
             </div>
           </form>
         </>

@@ -13,13 +13,17 @@ import { Markdown } from "@/components/markdown";
 import { TOOLS, type ToolId } from "@/lib/letria-prompts";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 import {
+  createId,
   makeSavedDraft,
   MAX_INPUT_CHARS,
   readDrafts,
+  readToolVersions,
   readToolWorkspace,
   writeDrafts,
+  writeToolVersions,
   writeToolWorkspace,
   type SavedDraft,
+  type ToolVersion,
 } from "@/lib/local-data";
 
 export const Route = createFileRoute("/ferramentas")({
@@ -43,6 +47,7 @@ function Ferramentas() {
   const [out, setOut] = useState("");
   const [busy, setBusy] = useState(false);
   const [drafts, setDrafts] = useState<SavedDraft[]>([]);
+  const [versions, setVersions] = useState<ToolVersion[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [storageWarning, setStorageWarning] = useState(false);
   const [workspaceWarning, setWorkspaceWarning] = useState(false);
@@ -52,9 +57,12 @@ function Ferramentas() {
 
   useEffect(() => {
     setDrafts(readDrafts());
+    setVersions(readToolVersions());
     const workspace = readToolWorkspace();
     if (workspace) {
-      if (workspace.tool in TOOLS) setTool(workspace.tool as ToolId);
+      if (Object.prototype.hasOwnProperty.call(TOOLS, workspace.tool)) {
+        setTool(workspace.tool as ToolId);
+      }
       setText(workspace.text);
       setInstr(workspace.instructions);
       setOut(workspace.output);
@@ -63,8 +71,12 @@ function Ferramentas() {
   }, []);
 
   useEffect(() => {
-    if (hydrated) setStorageWarning(!writeDrafts(drafts));
-  }, [drafts, hydrated]);
+    if (hydrated) {
+      const draftsSaved = writeDrafts(drafts);
+      const versionsSaved = writeToolVersions(versions);
+      setStorageWarning(!(draftsSaved && versionsSaved));
+    }
+  }, [drafts, hydrated, versions]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -87,12 +99,30 @@ function Ferramentas() {
     setBusy(true);
     const controller = new AbortController();
     setAbortController(controller);
+    const requestText = text;
+    const requestInstructions = instr;
+    const requestTool = tool;
+    let generated = "";
     try {
       await streamLetria(
-        { tool, text, instructions: instr },
-        (chunk) => setOut((current) => current + chunk),
+        { tool: requestTool, text: requestText, instructions: requestInstructions },
+        (chunk) => {
+          generated += chunk;
+          setOut((current) => current + chunk);
+        },
         controller.signal,
       );
+      if (!controller.signal.aborted && generated.trim()) {
+        const version: ToolVersion = {
+          id: createId(),
+          createdAt: new Date().toISOString(),
+          tool: requestTool,
+          text: requestText,
+          instructions: requestInstructions,
+          output: generated,
+        };
+        setVersions((current) => [version, ...current].slice(0, 100));
+      }
     } catch (error) {
       if (!controller.signal.aborted) {
         setOut(
@@ -125,8 +155,16 @@ function Ferramentas() {
     setText(draft.text);
     setInstr(draft.instructions);
     setOut(draft.output);
-    if (draft.tool in TOOLS) setTool(draft.tool as ToolId);
+    if (Object.prototype.hasOwnProperty.call(TOOLS, draft.tool)) setTool(draft.tool as ToolId);
     setNotice("");
+  }
+
+  function restoreVersion(version: ToolVersion) {
+    setText(version.text);
+    setInstr(version.instructions);
+    setOut(version.output);
+    if (Object.prototype.hasOwnProperty.call(TOOLS, version.tool)) setTool(version.tool as ToolId);
+    setNotice("Versão restaurada.");
   }
 
   async function copyOutput() {
@@ -264,6 +302,35 @@ function Ferramentas() {
                       className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-destructive"
                     >
                       <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </details>
+          <details className="rounded-xl border border-border">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+              Histórico de versões
+              <span className="ml-auto text-xs font-normal text-muted-foreground">{versions.length}</span>
+            </summary>
+            <div className="max-h-72 space-y-2 overflow-y-auto border-t border-border p-3">
+              {versions.length === 0 ? (
+                <p className="px-2 py-3 text-sm text-muted-foreground">Cada resultado concluído será guardado aqui.</p>
+              ) : (
+                versions.map((version) => (
+                  <div key={version.id} className="flex items-center gap-2 rounded-lg border border-border p-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{version.text.slice(0, 80) || TOOLS[version.tool as ToolId]?.label}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {TOOLS[version.tool as ToolId]?.label ?? "Ferramenta"} · {new Date(version.createdAt).toLocaleString("pt-BR")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => restoreVersion(version)}
+                      className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-accent"
+                    >
+                      Restaurar
                     </button>
                   </div>
                 ))
