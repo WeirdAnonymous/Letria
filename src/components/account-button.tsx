@@ -15,28 +15,37 @@ import {
   SERVER_CLOUD_STATUS,
   getCloudStatus,
   initCloudSync,
+  requestPasswordReset,
+  signInWithGoogle,
   signInWithPassword,
   signOutFromAccount,
   signUpWithPassword,
   subscribeCloudStatus,
   syncNow,
+  updatePassword,
 } from "@/lib/cloud-sync";
 
 function AuthForm() {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
 
+  function switchMode(next: "signin" | "signup" | "forgot") {
+    setMode(next);
+    setError("");
+    setInfo("");
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
     setInfo("");
     const cleanEmail = email.trim();
-    if (!cleanEmail || !password) {
-      setError("Preencha o e-mail e a senha.");
+    if (!cleanEmail || (mode !== "forgot" && !password)) {
+      setError(mode === "forgot" ? "Preencha o e-mail." : "Preencha o e-mail e a senha.");
       return;
     }
     setBusy(true);
@@ -44,26 +53,59 @@ function AuthForm() {
       if (mode === "signin") {
         const message = await signInWithPassword(cleanEmail, password);
         if (message) setError(message);
-      } else {
+      } else if (mode === "signup") {
         const result = await signUpWithPassword(cleanEmail, password);
         if (result.error) setError(result.error);
         else if (result.needsConfirmation) {
           setInfo("Enviamos um e-mail de confirmação. Confirme e depois volte para entrar.");
         }
+      } else {
+        const message = await requestPasswordReset(cleanEmail);
+        if (message) setError(message);
+        else setInfo("Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha.");
       }
     } finally {
       setBusy(false);
     }
   }
 
+  async function google() {
+    setError("");
+    setInfo("");
+    setBusy(true);
+    const message = await signInWithGoogle();
+    // Se deu certo, o navegador sai desta página rumo ao Google.
+    if (message) {
+      setError(message);
+      setBusy(false);
+    }
+  }
+
+  const title = mode === "signin" ? "Entrar" : mode === "signup" ? "Criar conta" : "Recuperar senha";
+
   return (
     <form onSubmit={submit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>{mode === "signin" ? "Entrar" : "Criar conta"}</DialogTitle>
+        <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
-          Suas histórias ficam salvas na conta e acompanham você em outros aparelhos.
+          {mode === "forgot"
+            ? "Informe o e-mail da conta e enviaremos um link para criar uma nova senha."
+            : "Suas histórias ficam salvas na conta e acompanham você em outros aparelhos."}
         </DialogDescription>
       </DialogHeader>
+
+      {mode !== "forgot" && (
+        <>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => void google()}>
+            Continuar com Google
+          </Button>
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            ou
+            <span className="h-px flex-1 bg-border" />
+          </div>
+        </>
+      )}
 
       <div className="grid gap-2">
         <Label htmlFor="letria-email">E-mail</Label>
@@ -76,40 +118,110 @@ function AuthForm() {
           onChange={(event) => setEmail(event.target.value)}
         />
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor="letria-password">Senha</Label>
-        <Input
-          id="letria-password"
-          type="password"
-          autoComplete={mode === "signin" ? "current-password" : "new-password"}
-          minLength={6}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-        {mode === "signup" && (
-          <p className="text-xs text-muted-foreground">
-            Use pelo menos 6 caracteres e guarde bem a senha: por enquanto não há recuperação por e-mail.
-          </p>
-        )}
-      </div>
+      {mode !== "forgot" && (
+        <div className="grid gap-2">
+          <Label htmlFor="letria-password">Senha</Label>
+          <Input
+            id="letria-password"
+            type="password"
+            autoComplete={mode === "signin" ? "current-password" : "new-password"}
+            minLength={6}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+          {mode === "signup" && (
+            <p className="text-xs text-muted-foreground">Use pelo menos 6 caracteres.</p>
+          )}
+        </div>
+      )}
 
       {error && <p className="text-sm text-destructive">{error}</p>}
       {info && <p className="text-sm text-muted-foreground">{info}</p>}
 
       <Button type="submit" disabled={busy}>
-        {busy ? "Aguarde…" : mode === "signin" ? "Entrar" : "Criar conta"}
+        {busy ? "Aguarde…" : mode === "signin" ? "Entrar" : mode === "signup" ? "Criar conta" : "Enviar link"}
       </Button>
-      <button
-        type="button"
-        className="text-sm text-muted-foreground underline-offset-4 hover:underline"
-        onClick={() => {
-          setMode(mode === "signin" ? "signup" : "signin");
-          setError("");
-          setInfo("");
-        }}
-      >
-        {mode === "signin" ? "Ainda não tenho conta" : "Já tenho conta"}
-      </button>
+
+      <div className="grid gap-2 text-center">
+        {mode === "signin" && (
+          <button
+            type="button"
+            className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+            onClick={() => switchMode("forgot")}
+          >
+            Esqueci minha senha
+          </button>
+        )}
+        <button
+          type="button"
+          className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+          onClick={() => switchMode(mode === "signup" ? "signin" : mode === "forgot" ? "signin" : "signup")}
+        >
+          {mode === "signin" ? "Ainda não tenho conta" : mode === "signup" ? "Já tenho conta" : "Voltar para entrar"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function RecoveryForm() {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    if (password.length < 6) {
+      setError("A senha precisa ter pelo menos 6 caracteres.");
+      return;
+    }
+    if (password !== confirm) {
+      setError("As duas senhas não são iguais.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const message = await updatePassword(password);
+      if (message) setError(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle>Criar nova senha</DialogTitle>
+        <DialogDescription>Escolha a nova senha da tua conta.</DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-2">
+        <Label htmlFor="letria-new-password">Nova senha</Label>
+        <Input
+          id="letria-new-password"
+          type="password"
+          autoComplete="new-password"
+          minLength={6}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="letria-confirm-password">Repita a nova senha</Label>
+        <Input
+          id="letria-confirm-password"
+          type="password"
+          autoComplete="new-password"
+          minLength={6}
+          value={confirm}
+          onChange={(event) => setConfirm(event.target.value)}
+        />
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <Button type="submit" disabled={busy}>
+        {busy ? "Aguarde…" : "Salvar nova senha"}
+      </Button>
     </form>
   );
 }
@@ -189,6 +301,10 @@ export function AccountButton() {
     initCloudSync();
   }, []);
 
+  useEffect(() => {
+    if (status.recovery) setOpen(true);
+  }, [status.recovery]);
+
   const loggedIn = Boolean(status.email);
 
   return (
@@ -208,7 +324,9 @@ export function AccountButton() {
           )}
         </button>
       </DialogTrigger>
-      <DialogContent className="max-w-sm">{loggedIn ? <AccountPanel /> : <AuthForm />}</DialogContent>
+      <DialogContent className="max-w-sm">
+        {status.recovery ? <RecoveryForm /> : loggedIn ? <AccountPanel /> : <AuthForm />}
+      </DialogContent>
     </Dialog>
   );
 }
