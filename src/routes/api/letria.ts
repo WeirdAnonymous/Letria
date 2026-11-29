@@ -8,10 +8,10 @@ import { consumeDailyRequest, getVisitorKey } from "@/lib/rate-limit.server";
 const modeIds = Object.keys(MODES) as [keyof typeof MODES, ...(keyof typeof MODES)[]];
 const toolIds = Object.keys(TOOLS) as [keyof typeof TOOLS, ...(keyof typeof TOOLS)[]];
 const memorySchema = z.object({
-  synopsis: z.string().max(8000),
-  world: z.string().max(12000),
-  characters: z.string().max(16000),
-  continuity: z.string().max(12000),
+  synopsis: z.string().max(80000),
+  world: z.string().max(120000),
+  characters: z.string().max(160000),
+  continuity: z.string().max(120000),
 });
 const schema = z.union([
   z.object({
@@ -19,13 +19,13 @@ const schema = z.union([
     messages: z
       .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(60000) }))
       .min(1)
-      .max(40),
+      .max(400),
     memory: memorySchema.optional(),
   }),
   z.object({
     tool: z.enum(toolIds),
     text: z.string().min(1).max(MAX_INPUT_CHARS),
-    instructions: z.string().max(5000),
+    instructions: z.string().max(50000),
   }),
 ]);
 
