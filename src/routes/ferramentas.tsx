@@ -1,8 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { Copy, Wand2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Copy,
+  FolderOpen,
+  RotateCcw,
+  Save,
+  Square,
+  Trash2,
+  Wand2,
+} from "lucide-react";
+import { Markdown } from "@/components/markdown";
 import { TOOLS, type ToolId } from "@/lib/letria-prompts";
-import { streamLetria } from "@/lib/stream-letria";
+import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
+import {
+  makeSavedDraft,
+  MAX_INPUT_CHARS,
+  readDrafts,
+  readToolWorkspace,
+  writeDrafts,
+  writeToolWorkspace,
+  type SavedDraft,
+} from "@/lib/local-data";
 
 export const Route = createFileRoute("/ferramentas")({
   head: () => ({
@@ -24,13 +42,101 @@ function Ferramentas() {
   const [instr, setInstr] = useState("");
   const [out, setOut] = useState("");
   const [busy, setBusy] = useState(false);
+  const [drafts, setDrafts] = useState<SavedDraft[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(false);
+  const [workspaceWarning, setWorkspaceWarning] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [abortController, setAbortController] = useState<AbortController | null>(null);
+
+  useEffect(() => {
+    setDrafts(readDrafts());
+    const workspace = readToolWorkspace();
+    if (workspace) {
+      if (workspace.tool in TOOLS) setTool(workspace.tool as ToolId);
+      setText(workspace.text);
+      setInstr(workspace.instructions);
+      setOut(workspace.output);
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (hydrated) setStorageWarning(!writeDrafts(drafts));
+  }, [drafts, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const timeout = window.setTimeout(() => {
+      setWorkspaceWarning(
+        !writeToolWorkspace({ tool, text, instructions: instr, output: out }),
+      );
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [hydrated, tool, text, instr, out]);
 
   async function run() {
     if (!text.trim() || busy) return;
-    setOut(""); setBusy(true);
-    try { await streamLetria({ tool, text, instructions: instr }, (c) => setOut((o) => o + c)); }
-    catch { setOut("Não consegui concluir agora. Tente novamente."); }
-    finally { setBusy(false); }
+    if (text.length > MAX_INPUT_CHARS) {
+      setNotice(`O limite por texto é ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`);
+      return;
+    }
+    setOut("");
+    setNotice("");
+    setBusy(true);
+    const controller = new AbortController();
+    setAbortController(controller);
+    try {
+      await streamLetria(
+        { tool, text, instructions: instr },
+        (chunk) => setOut((current) => current + chunk),
+        controller.signal,
+      );
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setOut(
+          error instanceof LetriaClientError
+            ? error.message
+            : "A conexão foi interrompida. Tente gerar o resultado novamente.",
+        );
+      }
+    } finally {
+      setBusy(false);
+      setAbortController(null);
+    }
+  }
+
+  function saveDraft() {
+    if (!text.trim() && !out.trim()) return;
+    const titleSource = text.trim() || out.trim();
+    const draft = makeSavedDraft({
+      title: `${titleSource.slice(0, 48)}${titleSource.length > 48 ? "…" : ""}`,
+      tool,
+      text,
+      instructions: instr,
+      output: out,
+    });
+    setDrafts((current) => [draft, ...current]);
+    setNotice("Texto salvo neste navegador.");
+  }
+
+  function openDraft(draft: SavedDraft) {
+    setText(draft.text);
+    setInstr(draft.instructions);
+    setOut(draft.output);
+    if (draft.tool in TOOLS) setTool(draft.tool as ToolId);
+    setNotice("");
+  }
+
+  async function copyOutput() {
+    try {
+      await navigator.clipboard.writeText(out);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    } catch {
+      setNotice("Não consegui acessar a área de transferência neste navegador.");
+    }
   }
 
   return (
@@ -40,30 +146,133 @@ function Ferramentas() {
       <div className="mt-8 grid gap-8 lg:grid-cols-[260px_minmax(0,1fr)]">
         <div className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
           {(Object.keys(TOOLS) as ToolId[]).map((id) => (
-            <button key={id} onClick={() => setTool(id)}
-              className={`shrink-0 rounded-xl px-4 py-2.5 text-left text-sm transition-colors ${tool === id ? "bg-secondary font-medium text-secondary-foreground" : "hover:bg-muted"}`}>
+            <button
+              key={id}
+              onClick={() => setTool(id)}
+              className={`shrink-0 rounded-xl px-4 py-2.5 text-left text-sm transition-colors ${tool === id ? "bg-secondary font-medium text-secondary-foreground" : "hover:bg-muted"}`}
+            >
               {TOOLS[id].label}
               <span className="hidden text-xs text-muted-foreground lg:block">{TOOLS[id].hint}</span>
             </button>
           ))}
         </div>
         <div className="space-y-4">
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={9} aria-label="Seu texto"
-            placeholder={tool === "escrever" || tool === "ideias" ? "Descreva o que você quer…" : "Cole aqui o seu texto…"}
-            className="w-full rounded-2xl border border-border bg-card p-4 leading-relaxed outline-hidden focus:ring-2 focus:ring-ring" />
+          <div>
+            <textarea
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              maxLength={MAX_INPUT_CHARS}
+              rows={9}
+              aria-label="Seu texto"
+              placeholder={tool === "escrever" || tool === "ideias" ? "Descreva o que você quer…" : "Cole aqui o seu texto…"}
+              className="w-full rounded-2xl border border-border bg-card p-4 leading-relaxed outline-hidden focus:ring-2 focus:ring-ring"
+            />
+            <div className="mt-1 text-right text-xs text-muted-foreground">
+              {text.length.toLocaleString("pt-BR")} / {MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres
+            </div>
+          </div>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <input value={instr} onChange={(e) => setInstr(e.target.value)} aria-label="Instruções extras"
-              placeholder="Instruções extras (opcional): tom, idioma, público…" className="min-w-0 flex-1 rounded-xl border border-border bg-card px-4 py-3 text-sm outline-hidden focus:ring-2 focus:ring-ring" />
-            <button onClick={run} disabled={busy || !text.trim()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-primary px-6 py-3 font-medium text-primary-foreground shadow-elegant disabled:opacity-50">
+            <input
+              value={instr}
+              onChange={(event) => setInstr(event.target.value)}
+              aria-label="Instruções extras"
+              placeholder="Instruções extras (opcional): tom, idioma, público…"
+              className="min-w-0 flex-1 rounded-xl border border-border bg-card px-4 py-3 text-sm outline-hidden focus:ring-2 focus:ring-ring"
+            />
+            <button
+              onClick={() => void run()}
+              disabled={busy || !text.trim()}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-primary px-6 py-3 font-medium text-primary-foreground shadow-elegant disabled:opacity-50"
+            >
               <Wand2 className="h-4 w-4" /> {busy ? "Trabalhando…" : TOOLS[tool].label}
             </button>
           </div>
+
+          {(text.trim() || out.trim()) && (
+            <button
+              type="button"
+              onClick={saveDraft}
+              className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm hover:bg-accent"
+            >
+              <Save className="h-4 w-4" /> Salvar texto neste navegador
+            </button>
+          )}
+
+          {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
+          {(storageWarning || workspaceWarning) && <p className="text-sm text-destructive">O navegador não conseguiu salvar mais textos. Libere espaço e tente novamente.</p>}
+
           {out && (
-            <div className="relative whitespace-pre-wrap rounded-2xl bg-muted/60 p-6 leading-relaxed ring-1 ring-border">
-              <button onClick={() => navigator.clipboard.writeText(out)} aria-label="Copiar resultado" className="absolute right-3 top-3 rounded-lg p-2 text-muted-foreground hover:bg-accent"><Copy className="h-4 w-4" /></button>
-              {out}
+            <div className="relative rounded-2xl bg-muted/60 p-6 pr-24 leading-relaxed ring-1 ring-border">
+              <div className="absolute right-3 top-3 flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void copyOutput()}
+                  aria-label="Copiar resultado"
+                  title={copied ? "Copiado" : "Copiar resultado"}
+                  className="rounded-lg p-2 text-muted-foreground hover:bg-accent"
+                >
+                  <Copy className="h-4 w-4" />
+                </button>
+                {busy ? (
+                  <button
+                    type="button"
+                    onClick={() => abortController?.abort()}
+                    aria-label="Parar geração"
+                    title="Parar"
+                    className="rounded-lg p-2 text-muted-foreground hover:bg-accent"
+                  >
+                    <Square className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void run()}
+                    disabled={!text.trim()}
+                    aria-label="Gerar novamente"
+                    title="Gerar novamente"
+                    className="rounded-lg p-2 text-muted-foreground hover:bg-accent disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <Markdown content={out} />
             </div>
           )}
+
+          <details className="rounded-xl border border-border">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+              <FolderOpen className="h-4 w-4" />
+              Textos salvos neste navegador
+              <span className="ml-auto text-xs font-normal text-muted-foreground">{drafts.length}</span>
+            </summary>
+            <div className="space-y-2 border-t border-border p-3">
+              {drafts.length === 0 ? (
+                <p className="px-2 py-3 text-sm text-muted-foreground">Os textos que você salvar aparecerão aqui.</p>
+              ) : (
+                drafts.map((draft) => (
+                  <div key={draft.id} className="flex items-start gap-2 rounded-lg p-2 hover:bg-muted">
+                    <button type="button" onClick={() => openDraft(draft)} className="min-w-0 flex-1 text-left">
+                      <span className="block truncate text-sm font-medium">{draft.title}</span>
+                      <span className="text-xs text-muted-foreground">{TOOLS[draft.tool as ToolId]?.label ?? "Texto"} · {new Date(draft.savedAt).toLocaleDateString("pt-BR")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDrafts((current) => current.filter((item) => item.id !== draft.id))}
+                      aria-label={`Excluir ${draft.title}`}
+                      title="Excluir texto salvo"
+                      className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </details>
+          <p className="text-center text-xs text-muted-foreground">
+            Seu texto e último resultado são salvos automaticamente neste navegador.
+          </p>
         </div>
       </div>
     </main>
