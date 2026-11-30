@@ -3,8 +3,24 @@ import { z } from "zod";
 import { MAX_INPUT_CHARS } from "@/lib/local-data";
 import { MODES, TOOLS } from "@/lib/letria-prompts";
 import { LetriaAiError, streamLetria } from "@/lib/letria-ai.server";
-import { consumeDailyRequest, getVisitorKey } from "@/lib/rate-limit.server";
-import { getUserIdFromRequest, isLoginRequired } from "@/lib/auth.server";
+import {
+  acquireSlot,
+  consumeDailyRequest,
+  getVisitorKey,
+  recordOutput,
+} from "@/lib/rate-limit.server";
+import { getUserFromRequest, isAgeConfirmationRequired, isLoginRequired } from "@/lib/auth.server";
+import { limits } from "@/lib/ai/lia-models";
+import {
+  CHAT_HISTORY_MAX_MESSAGES,
+  ERROR_MESSAGES,
+  ERROR_STATUS,
+  violatesMinorSafety,
+  type LetriaErrorCode,
+} from "@/lib/ai";
+
+const MAX_BODY_BYTES = 5_000_000;
+const MAX_TOTAL_CHARS = 800_000;
 
 const modeIds = Object.keys(MODES) as [keyof typeof MODES, ...(keyof typeof MODES)[]];
 const toolIds = Object.keys(TOOLS) as [keyof typeof TOOLS, ...(keyof typeof TOOLS)[]];
@@ -14,14 +30,17 @@ const memorySchema = z.object({
   world: z.string().max(120000),
   characters: z.string().max(160000),
   continuity: z.string().max(120000),
+  summary: z.string().max(120000).default(""),
 });
-const schema = z.union([
+export const requestSchema = z.union([
   z.object({
     mode: z.enum(modeIds),
     messages: z
-      .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(200000) }))
+      .array(
+        z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(MAX_INPUT_CHARS) }),
+      )
       .min(1)
-      .max(400),
+      .max(CHAT_HISTORY_MAX_MESSAGES),
     memory: memorySchema.optional(),
     creativity: z.number().min(0).max(100).optional(),
   }),
@@ -31,18 +50,6 @@ const schema = z.union([
     instructions: z.string().max(50000),
   }),
 ]);
-
-const errorMessages: Record<string, string> = {
-  AI_NOT_CONFIGURED: "A configuração da IA precisa ser verificada. Avise a pessoa responsável pelo Letria.",
-  TEXT_TOO_LARGE: `O texto ou o contexto ficou grande demais para o modelo. Reduza o conteúdo e tente novamente (máximo de ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres no campo).`,
-  MODEL_LIMIT: "O provedor atingiu o limite de uso. Tente novamente mais tarde.",
-  MODEL_UNAVAILABLE: "Os modelos de IA estão temporariamente fora do ar. Tente novamente em alguns minutos.",
-  AI_PROVIDER_ERROR: "O provedor de IA não aceitou o pedido. Revise o texto ou tente novamente.",
-  DAILY_LIMIT: "Este endereço de rede atingiu o limite diário de pedidos. Tente novamente amanhã.",
-  INVALID_REQUEST: "O pedido está inválido ou grande demais. Revise o texto e tente novamente.",
-  ORIGIN_NOT_ALLOWED: "Este pedido veio de um endereço não autorizado.",
-  LOGIN_REQUIRED: "Entre na sua conta (ícone de pessoa no topo) para conversar com a Lia.",
-};
 
 async function readRequestBody(request: Request, maxBytes: number) {
   const reader = request.body?.getReader();
@@ -63,10 +70,13 @@ async function readRequestBody(request: Request, maxBytes: number) {
   return body + decoder.decode();
 }
 
-function jsonError(code: string, status: number, message = errorMessages[code] ?? errorMessages.INVALID_REQUEST) {
+function jsonError(code: LetriaErrorCode, extraHeaders: Record<string, string> = {}) {
   return Response.json(
-    { code, message },
-    { status, headers: { "Cache-Control": "no-store" } },
+    { code, message: ERROR_MESSAGES[code] },
+    {
+      status: ERROR_STATUS[code] ?? 502,
+      headers: { "Cache-Control": "no-store", ...extraHeaders },
+    },
   );
 }
 
@@ -77,64 +87,75 @@ export const Route = createFileRoute("/api/letria")({
         const origin = request.headers.get("origin");
         if (origin) {
           try {
-            if (new URL(origin).origin !== new URL(request.url).origin) {
-              return jsonError("ORIGIN_NOT_ALLOWED", 403);
-            }
+            if (new URL(origin).origin !== new URL(request.url).origin)
+              return jsonError("ORIGIN_NOT_ALLOWED");
           } catch {
-            return jsonError("ORIGIN_NOT_ALLOWED", 403);
+            return jsonError("ORIGIN_NOT_ALLOWED");
           }
         }
 
-        const userId = await getUserIdFromRequest(request);
-        if (!userId && isLoginRequired()) return jsonError("LOGIN_REQUIRED", 401);
+        const user = await getUserFromRequest(request);
+        if (!user && isLoginRequired()) return jsonError("LOGIN_REQUIRED");
+        const ageHeader = request.headers.get("x-letria-age-confirmed") === "1";
+        if (isAgeConfirmationRequired() && !ageHeader && !user?.ageConfirmed)
+          return jsonError("AGE_NOT_CONFIRMED");
 
-        const raw = await readRequestBody(request, 5_000_000).catch(() => null);
-        if (raw === null) return jsonError("TEXT_TOO_LARGE", 413);
+        const raw = await readRequestBody(request, MAX_BODY_BYTES).catch(() => null);
+        if (raw === null) return jsonError("TEXT_TOO_LARGE");
         let body: unknown;
         try {
           body = JSON.parse(raw);
         } catch {
-          return jsonError("INVALID_REQUEST", 400);
+          return jsonError("INVALID_REQUEST");
         }
-        const parsed = schema.safeParse(body);
+        const parsed = requestSchema.safeParse(body);
         if (!parsed.success) {
-          const detail = parsed.error.issues.some((issue) => issue.code === "too_big");
-          return jsonError(detail ? "TEXT_TOO_LARGE" : "INVALID_REQUEST", detail ? 413 : 400);
+          const tooBig = parsed.error.issues.some((issue) => issue.code === "too_big");
+          return jsonError(tooBig ? "TEXT_TOO_LARGE" : "INVALID_REQUEST");
         }
+        const data = parsed.data;
 
-        if ("messages" in parsed.data) {
-          const totalChars = parsed.data.messages.reduce((sum, message) => sum + message.content.length, 0);
-          const latestUserMessage = [...parsed.data.messages].reverse().find((message) => message.role === "user");
-          const memoryChars = parsed.data.memory
-            ? Object.values(parsed.data.memory).reduce((sum, value) => sum + value.length, 0)
+        let inputChars: number;
+        let screened: string;
+        if ("messages" in data) {
+          const memoryChars = data.memory
+            ? Object.values(data.memory).reduce((s, v) => s + v.length, 0)
             : 0;
-          if (
-            !latestUserMessage ||
-            latestUserMessage.content.length > MAX_INPUT_CHARS ||
-            totalChars + memoryChars > 800_000
-          ) {
-            return jsonError("TEXT_TOO_LARGE", 413);
-          }
+          inputChars = data.messages.reduce((s, m) => s + m.content.length, 0) + memoryChars;
+          const lastUser = [...data.messages].reverse().find((m) => m.role === "user");
+          if (!lastUser) return jsonError("INVALID_REQUEST");
+          if (inputChars > MAX_TOTAL_CHARS) return jsonError("CONTEXT_TOO_LARGE");
+          // Triagem só da mensagem atual do autor. Triar o histórico inteiro fazia
+          // um falso positivo antigo travar todas as mensagens seguintes da conversa.
+          screened = lastUser.content;
+        } else {
+          inputChars = data.text.length + data.instructions.length;
+          screened = `${data.instructions}\n${data.text}`;
         }
+        // Triagem no servidor: não depende do prompt nem do navegador.
+        if (violatesMinorSafety(screened)) return jsonError("SAFETY_BLOCKED");
 
-        const usage = consumeDailyRequest(userId ? `user:${userId}` : getVisitorKey(request));
+        const visitor = user ? `user:${user.id}` : getVisitorKey(request);
+        const release = acquireSlot(visitor, limits().maxConcurrent);
+        if (!release) return jsonError("TOO_MANY_CONCURRENT", { "Retry-After": "10" });
+
+        const usage = await consumeDailyRequest(visitor, inputChars);
         if (!usage.allowed) {
+          release();
           const tomorrow = new Date();
           tomorrow.setUTCHours(24, 0, 0, 0);
-          return new Response(JSON.stringify({ code: "DAILY_LIMIT", message: errorMessages.DAILY_LIMIT }), {
-            status: 429,
-            headers: {
-              "Content-Type": "application/json; charset=utf-8",
-              "Cache-Control": "no-store",
-              "Retry-After": String(Math.max(1, Math.ceil((tomorrow.getTime() - Date.now()) / 1000))),
-              "X-RateLimit-Limit": String(usage.limit),
-              "X-RateLimit-Remaining": "0",
-            },
+          return jsonError("DAILY_LIMIT", {
+            "Retry-After": String(Math.max(1, Math.ceil((tomorrow.getTime() - Date.now()) / 1000))),
+            "X-RateLimit-Limit": String(usage.limit),
+            "X-RateLimit-Remaining": "0",
           });
         }
 
         try {
-          const stream = await streamLetria(parsed.data, request.signal);
+          const stream = await streamLetria(data, request.signal, ({ outputChars }) => {
+            release();
+            void recordOutput(visitor, outputChars);
+          });
           return new Response(stream, {
             headers: {
               "Content-Type": "text/plain; charset=utf-8",
@@ -144,19 +165,14 @@ export const Route = createFileRoute("/api/letria")({
             },
           });
         } catch (error) {
-          if (error instanceof LetriaAiError) {
-            const status =
-              error.code === "TEXT_TOO_LARGE"
-                ? 413
-                : error.code === "MODEL_LIMIT"
-                  ? 503
-                  : error.code === "AI_NOT_CONFIGURED"
-                    ? 503
-                    : 502;
-            return jsonError(error.code, status);
-          }
-          console.error("letria ai request error", error instanceof Error ? error.message : "unknown");
-          return jsonError("MODEL_UNAVAILABLE", 503);
+          release();
+          if (error instanceof LetriaAiError)
+            return jsonError(error.code === "CANCELLED" ? "CONNECTION_FAILED" : error.code);
+          console.error(
+            "letria ai request error",
+            error instanceof Error ? error.message : "unknown",
+          );
+          return jsonError("MODEL_UNAVAILABLE");
         }
       },
     },
