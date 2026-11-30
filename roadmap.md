@@ -24,7 +24,7 @@
 - [ ] Banco de personagens com fichas separadas (hoje a Lia já prioriza as fichas citadas no pedido)
 - [ ] Estúdio de escrita (editor, capítulos, personagens, universos, linha do tempo, mapa de relações, versões) — precisa de contas e armazenamento
 - [x] Contas e sincronização de projetos entre dispositivos (com mesclagem e histórico de versões na nuvem)
-- [x] Rodada técnica: limite diário no Supabase, IP confiável, 18+ exigido pela API, triagem de segurança no servidor, limites de custo (tokens, tempo, simultâneas, consumo por conta), erros diferenciados, memória em camadas com resumo progressivo, contexto único, identificação do tipo de pedido, instruções da Lia em src/lib/ai e testes
+- [x] Rodada técnica: limite diário no Supabase, IP confiável, 15+ exigido pela API, triagem de segurança no servidor, limites de custo (tokens, tempo, simultâneas, consumo por conta), erros diferenciados, memória em camadas com resumo progressivo, contexto único, identificação do tipo de pedido, instruções da Lia em src/lib/ai e testes
 - [ ] Exportação DOCX/PDF
 - [ ] Planos gratuito e premium (limites e preços a definir)
 
