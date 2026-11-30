@@ -1,4 +1,3 @@
-
 export const MODES = {
   assistente: {
     label: "Assistente",
