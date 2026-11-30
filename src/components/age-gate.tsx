@@ -1,29 +1,39 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
-const AGE_KEY = "letria.age-confirmed.v1";
+import { isAgeConfirmedLocally, rememberAgeLocally, syncAgeWithAccount } from "@/lib/age";
 
-// Confirmação de maioridade na primeira visita. É uma declaração do usuário,
-// guardada só neste navegador.
+// Confirmação de maioridade na primeira visita. O servidor também exige essa confirmação
+// (cabeçalho ou conta) e faz a triagem de conteúdo; isto aqui é a parte visível.
 export function AgeGate() {
   const [open, setOpen] = useState(false);
   const [denied, setDenied] = useState(false);
 
   useEffect(() => {
-    try {
-      if (window.localStorage.getItem(AGE_KEY) !== "yes") setOpen(true);
-    } catch {
-      setOpen(true);
+    if (isAgeConfirmedLocally()) {
+      void syncAgeWithAccount(true);
+      return;
     }
+    setOpen(true);
+    // Quem já confirmou na conta em outro aparelho não precisa confirmar de novo.
+    void syncAgeWithAccount(false).then((confirmed) => {
+      if (confirmed) {
+        rememberAgeLocally();
+        setOpen(false);
+      }
+    });
   }, []);
 
   function confirmAge() {
-    try {
-      window.localStorage.setItem(AGE_KEY, "yes");
-    } catch {
-      // sem armazenamento: a pergunta volta na próxima visita
-    }
+    rememberAgeLocally();
+    void syncAgeWithAccount(true);
     setOpen(false);
   }
 
@@ -36,7 +46,9 @@ export function AgeGate() {
         onInteractOutside={(event) => event.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>{denied ? "Conteúdo para maiores de 18" : "Você tem 18 anos ou mais?"}</DialogTitle>
+          <DialogTitle>
+            {denied ? "Conteúdo para maiores de 18" : "Você tem 18 anos ou mais?"}
+          </DialogTitle>
           <DialogDescription>
             {denied
               ? "O Letria é só para maiores de 18 anos. Volte quando completar a idade."
