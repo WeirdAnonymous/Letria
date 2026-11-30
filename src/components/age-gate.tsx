@@ -9,9 +9,11 @@ import {
 } from "@/components/ui/dialog";
 
 import { isAgeConfirmedLocally, rememberAgeLocally, syncAgeWithAccount } from "@/lib/age";
+import { MIN_AGE } from "@/lib/ai/lia-safety";
 
 // Confirmação de maioridade na primeira visita. O servidor também exige essa confirmação
 // (cabeçalho ou conta) e faz a triagem de conteúdo; isto aqui é a parte visível.
+// A idade mínima vem de MIN_AGE em lia-safety.ts — mude lá e os textos acompanham.
 export function AgeGate() {
   const [open, setOpen] = useState(false);
   const [denied, setDenied] = useState(false);
@@ -47,19 +49,21 @@ export function AgeGate() {
       >
         <DialogHeader>
           <DialogTitle>
-            {denied ? "Conteúdo para maiores de 18" : "Você tem 18 anos ou mais?"}
+            {denied
+              ? `Conteúdo para maiores de ${MIN_AGE}`
+              : `Você tem ${MIN_AGE} anos ou mais?`}
           </DialogTitle>
           <DialogDescription>
             {denied
-              ? "O Letria é só para maiores de 18 anos. Volte quando completar a idade."
+              ? `O Letria é só para maiores de ${MIN_AGE} anos. Volte quando completar a idade.`
               : "O Letria é uma plataforma de escrita para adultos e pode gerar histórias com temas e conteúdo adulto."}
           </DialogDescription>
         </DialogHeader>
         {!denied && (
           <div className="grid gap-2">
-            <Button onClick={confirmAge}>Sim, tenho 18 anos ou mais</Button>
+            <Button onClick={confirmAge}>{`Sim, tenho ${MIN_AGE} anos ou mais`}</Button>
             <Button variant="ghost" onClick={() => setDenied(true)}>
-              Não, tenho menos de 18
+              {`Não, tenho menos de ${MIN_AGE}`}
             </Button>
           </div>
         )}
