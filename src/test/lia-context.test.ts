@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { CHAT_HISTORY_MAX_MESSAGES, detectIntent, fitHistory } from "@/lib/ai/lia-context";
+import { selectRelevant, projectMemoryPrompt } from "@/lib/ai/lia-memory";
+import { buildChatPrompt } from "@/lib/ai";
+
+const msg = (role: "user" | "assistant", content: string) => ({ role, content });
+
+describe("estratégia de contexto", () => {
+  it("respeita o máximo de mensagens", () => {
+    const many = Array.from({ length: 200 }, (_, i) => msg(i % 2 ? "assistant" : "user", `m${i}`));
+    expect(fitHistory(many).messages.length).toBeLessThanOrEqual(CHAT_HISTORY_MAX_MESSAGES);
+  });
+  it("corta pelo orçamento mantendo as mais novas e começando pelo autor", () => {
+    const list = [
+      msg("user", "a".repeat(50)),
+      msg("assistant", "b".repeat(50)),
+      msg("user", "c".repeat(50)),
+    ];
+    const { messages, dropped } = fitHistory(list, 120);
+    expect(messages.map((m) => m.content[0])).toEqual(["c"]);
+    expect(dropped).toBe(2);
+  });
+  it("nunca descarta a última mensagem, mesmo grande", () => {
+    expect(fitHistory([msg("user", "x".repeat(500))], 10).messages).toHaveLength(1);
+  });
+  it("avisa a Lia quando mensagens antigas ficaram de fora", () => {
+    const many = Array.from({ length: 100 }, (_, i) => msg(i % 2 ? "assistant" : "user", `m${i}`));
+    expect(buildChatPrompt({ mode: "escritor", messages: many }).system).toContain(
+      "Resumo da história até agora",
+    );
+  });
+});
+
+describe("identificação do tipo de pedido", () => {
+  it.each([
+    ["Oi Lia, tudo bem?", "conversar"],
+    ["Escreva a cena em que Ana encontra o irmão", "cena"],
+    ["Revise este parágrafo pra mim", "revisar"],
+    ["Vamos planejar os capítulos do segundo ato", "planejar"],
+    ["Na verdade ela tem olhos verdes, anote isso", "alterar_projeto"],
+  ])("%s → %s", (text, intent) => {
+    expect(detectIntent(text)).toBe(intent);
+  });
+});
+
+describe("memória em camadas", () => {
+  it("inclui o resumo progressivo no prompt", () => {
+    const prompt = projectMemoryPrompt({ summary: "Capítulo 1: Ana foge." });
+    expect(prompt).toContain("Resumo da história até agora");
+    expect(prompt).toContain("Ana foge");
+  });
+  it("prioriza as fichas dos personagens citados quando a memória é grande", () => {
+    const fichas = ["Ana: guerreira", "Bruno: " + "x".repeat(300), "Carla: espiã"].join("\n\n");
+    const out = selectRelevant(fichas, "cena com Carla e Ana", 60);
+    expect(out).toContain("Carla");
+    expect(out).toContain("Ana");
+    expect(out).not.toContain("Bruno");
+  });
+});
