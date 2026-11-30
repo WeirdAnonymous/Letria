@@ -132,7 +132,7 @@ Como funciona: os dados continuam salvos no navegador e uma cópia é enviada à
 
 ### Conteúdo adulto e proteção
 
-O Letria é voltado a adultos: a Lia aceita ficção adulta entre personagens maiores de 18 anos, e há uma confirmação de maioridade (18+) na primeira visita. A confirmação é uma declaração, mas também é exigida pela API (cabeçalho do navegador ou `age_confirmed_at` na conta, que vale em todos os aparelhos). Além do prompt, o servidor faz uma triagem própria (`src/lib/ai/lia-safety.ts`) e recusa antes de chamar a IA pedidos que combinem menores de idade com conteúdo sexual. As instruções da Lia têm um limite fixo: nunca escrever conteúdo sexual envolvendo menores de 18 anos nem personagens descritos como crianças ou adolescentes.
+O Letria é voltado a adultos: a Lia aceita ficção adulta entre personagens maiores de 15 anos, e há uma confirmação de maioridade (18+) na primeira visita. A confirmação é uma declaração, mas também é exigida pela API (cabeçalho do navegador ou `age_confirmed_at` na conta, que vale em todos os aparelhos). Além do prompt, o servidor faz uma triagem própria (`src/lib/ai/lia-safety.ts`) e recusa antes de chamar a IA pedidos que combinem menores de idade com conteúdo sexual. As instruções da Lia têm um limite fixo: nunca escrever conteúdo sexual envolvendo menores de 18 anos nem personagens descritos como crianças ou adolescentes.
 
 ## Limites conhecidos (leia antes de publicar)
 
