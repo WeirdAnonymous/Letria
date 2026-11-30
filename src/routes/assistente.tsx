@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ChatHistorySheet } from "@/components/chat-history-sheet";
 import { Markdown } from "@/components/markdown";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { LiaAvatar } from "@/components/site-chrome";
 import { extractDocumentText } from "@/lib/document-extract";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
@@ -37,6 +38,7 @@ import {
   writeProjects,
   writeToolWorkspace,
   writeToolVersions,
+  type ProjectMemory,
   type StoredMessage,
   type TextVersion,
   type WritingProject,
@@ -146,6 +148,7 @@ function mergeById<T extends { id: string }>(current: T[], imported: T[]) {
 
 function projectAsText(project: WritingProject) {
   const memory = [
+    ["Estilo e voz", project.memory.style],
     ["Sinopse", project.memory.synopsis],
     ["Universo", project.memory.world],
     ["Personagens", project.memory.characters],
@@ -184,6 +187,9 @@ function Assistente() {
   const [busy, setBusy] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [memoryBusy, setMemoryBusy] = useState(false);
+  const [memoryUndo, setMemoryUndo] = useState<{ projectId: string; memory: ProjectMemory } | null>(null);
   const [storageWarning, setStorageWarning] = useState(false);
   const [copiedId, setCopiedId] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -571,6 +577,71 @@ function Assistente() {
     });
   }
 
+  async function updateMemoryFromChat() {
+    if (!activeProject || busy || memoryBusy) return;
+    const project = activeProject;
+    const conversation = project.messages
+      .filter((message) => !message.error && message.content.trim())
+      .slice(-40)
+      .map((message) => `${message.role === "user" ? "Autor" : "Lia"}: ${message.content}`)
+      .join("\n\n");
+    if (!conversation.trim()) {
+      setNotice("Ainda não há conversa para a Lia resumir na memória.");
+      return;
+    }
+    const current = [
+      ["Estilo e voz", project.memory.style],
+      ["Sinopse", project.memory.synopsis],
+      ["Universo e regras", project.memory.world],
+      ["Personagens", project.memory.characters],
+      ["Continuidade", project.memory.continuity],
+    ]
+      .map(([label, value]) => `${label}:\n${value || "(vazio)"}`)
+      .join("\n\n");
+    const room = Math.max(1000, MAX_INPUT_CHARS - current.length - 100);
+    const text = `MEMÓRIA ATUAL:\n${current}\n\nCONVERSA RECENTE:\n${conversation.slice(-room)}`;
+
+    setMemoryBusy(true);
+    setNotice("");
+    let output = "";
+    try {
+      await streamLetria({ tool: "memoria", text, instructions: "" }, (chunk) => {
+        output += chunk;
+      });
+      const start = output.indexOf("{");
+      const end = output.lastIndexOf("}");
+      if (start < 0 || end <= start) throw new Error("formato");
+      const value = JSON.parse(output.slice(start, end + 1)) as Record<string, unknown>;
+      const pick = (key: keyof ProjectMemory) =>
+        typeof value[key] === "string" ? (value[key] as string).trim() : project.memory[key];
+      const next: ProjectMemory = {
+        style: pick("style"),
+        synopsis: pick("synopsis"),
+        world: pick("world"),
+        characters: pick("characters"),
+        continuity: pick("continuity"),
+      };
+      setMemoryUndo({ projectId: project.id, memory: project.memory });
+      updateProject(project.id, { memory: next });
+      setNotice("Memória atualizada pela Lia. Confira os campos; dá para desfazer.");
+    } catch (error) {
+      setNotice(
+        error instanceof LetriaClientError
+          ? error.message
+          : "Não consegui atualizar a memória agora. Tente de novo em instantes.",
+      );
+    } finally {
+      setMemoryBusy(false);
+    }
+  }
+
+  function undoMemoryUpdate() {
+    if (!memoryUndo) return;
+    updateProject(memoryUndo.projectId, { memory: memoryUndo.memory });
+    setMemoryUndo(null);
+    setNotice("Memória restaurada.");
+  }
+
   function addGenreTemplate() {
     const template = genreTemplates.find((item) => item.id === selectedGenre);
     if (!template) return;
@@ -609,7 +680,7 @@ function Assistente() {
   }
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-4rem)] max-w-4xl flex-col px-4">
+    <main className="mx-auto flex h-[calc(100dvh-4rem)] min-h-[26rem] max-w-4xl flex-col px-4">
       <div className="flex items-center gap-2 border-b border-border py-2">
         <ChatHistorySheet
           projects={projects}
@@ -635,25 +706,256 @@ function Assistente() {
           <p className="truncate text-sm font-semibold">{activeProject?.title ?? "Letria"}</p>
           <p className="text-xs text-muted-foreground">
             {storageWarning ? "Não foi possível salvar os dados" : "Salvo neste navegador"}
+            {activeProject ? ` · Modo ${MODES[activeProject.mode].label.toLowerCase()}` : ""}
           </p>
         </div>
       </div>
 
       {activeProject && (
         <>
-          <div className="flex gap-2 overflow-x-auto py-3">
-            {(Object.keys(MODES) as ModeId[]).map((id) => (
-              <button
-                key={id}
-                title={MODES[id].hint}
-                onClick={() => updateProject(activeProject.id, { mode: id })}
-                className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${activeProject.mode === id ? "bg-gradient-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}
-              >
-                Modo {MODES[id].label.toLowerCase()}
-              </button>
-            ))}
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pb-5">
+            {activeProject.messages.map((message, index) =>
+              message.role === "assistant" ? (
+                <div key={message.id} className="flex items-start gap-3">
+                  <LiaAvatar />
+                  <div className="min-w-0 flex-1">
+                    <div className={`rounded-2xl rounded-tl-sm px-4 py-3 leading-relaxed ring-1 ring-border ${message.error ? "bg-destructive/10 text-destructive" : "bg-card"}`}>
+                      {message.content ? (
+                        message.error ? message.content : <Markdown content={message.content} />
+                      ) : (
+                        <span className="animate-pulse text-muted-foreground">Lia está escrevendo…</span>
+                      )}
+                    </div>
+                    {index > 0 && message.content && (
+                      <div className="mt-1 flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => void copyMessage(message)}
+                          aria-label="Copiar resposta"
+                          title={copiedId === message.id ? "Copiado" : "Copiar"}
+                          className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        >
+                          <Copy className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleSpeech(message)}
+                          aria-label={speakingId === message.id ? "Parar leitura em voz alta" : "Ouvir resposta"}
+                          title={speakingId === message.id ? "Parar leitura" : "Ouvir resposta"}
+                          className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        >
+                          {speakingId === message.id ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                        </button>
+                        {busy && index === activeProject.messages.length - 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => abortRef.current?.abort()}
+                            aria-label="Parar resposta"
+                            title="Parar"
+                            className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
+                          >
+                            <Square className="h-4 w-4" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => regenerate(index)}
+                            disabled={busy}
+                            aria-label="Gerar resposta novamente"
+                            title="Gerar novamente"
+                            className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+                          >
+                            <RotateCcw className="h-4 w-4" />
+                          </button>
+                        )}
+                        {copiedId === message.id && <span className="text-xs text-muted-foreground">Copiado</span>}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div key={message.id} className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-secondary px-4 py-3 text-secondary-foreground">
+                  {message.content}
+                </div>
+              ),
+            )}
+            {activeProject.messages.length === 1 && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {starters.map((starter) => (
+                  <button
+                    key={starter}
+                    onClick={() => void send(starter)}
+                    disabled={busy}
+                    className="rounded-xl border border-border p-3 text-left text-sm transition-colors hover:bg-accent disabled:opacity-50"
+                  >
+                    {starter}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div ref={end} />
           </div>
 
+          {notice && <p role="status" className="mb-2 text-sm text-muted-foreground">{notice}</p>}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send(input);
+            }}
+            className="mb-3 rounded-2xl bg-card p-2 shadow-elegant ring-1 ring-border"
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file) void attachFile(file);
+                event.currentTarget.value = "";
+              }}
+            />
+            <div className="flex items-end gap-2">
+              <button
+                type="button"
+                onClick={() => setOptionsOpen(true)}
+                aria-label="Opções do chat"
+                title="Modo da Lia, modelos, memória e mais"
+                className="shrink-0 rounded-xl border border-border p-3 text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+              </button>
+              <textarea
+                value={input}
+                maxLength={MAX_INPUT_CHARS}
+                onChange={(event) => setInput(event.target.value)}
+                rows={2}
+                aria-label="Mensagem para a Lia"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void send(input);
+                  }
+                }}
+                placeholder="Conte sua ideia para a Lia…"
+                className="max-h-40 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1 outline-hidden"
+              />
+              <button
+                type="button"
+                onClick={toggleDictation}
+                disabled={busy}
+                aria-label={listening ? "Parar ditado" : "Ditado por voz"}
+                title={listening ? "Parar ditado" : "Ditado por voz em português"}
+                className={`shrink-0 rounded-xl border border-border p-3 hover:bg-accent disabled:opacity-50 ${listening ? "text-primary" : "text-muted-foreground"}`}
+              >
+                {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              </button>
+              {busy ? (
+                <button
+                  type="button"
+                  onClick={() => abortRef.current?.abort()}
+                  aria-label="Parar resposta"
+                  title="Parar"
+                  className="shrink-0 rounded-xl border border-border p-3 text-muted-foreground hover:bg-accent"
+                >
+                  <Square className="h-4 w-4" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={!input.trim()}
+                  aria-label="Enviar"
+                  className="shrink-0 rounded-xl bg-gradient-primary p-3 text-primary-foreground disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            {input.length > MAX_INPUT_CHARS / 2 && (
+              <p className="px-2 pt-1 text-right text-xs text-muted-foreground">
+                {input.length.toLocaleString("pt-BR")} / {MAX_INPUT_CHARS.toLocaleString("pt-BR")}
+              </p>
+            )}
+          </form>
+
+          <Sheet open={optionsOpen} onOpenChange={setOptionsOpen}>
+            <SheetContent side="bottom" className="max-h-[88dvh] overflow-y-auto rounded-t-2xl">
+              <SheetHeader>
+                <SheetTitle>Opções do chat</SheetTitle>
+                <SheetDescription>Modo da Lia, ferramentas de escrita e configurações do projeto.</SheetDescription>
+              </SheetHeader>
+              <div className="mt-4 grid gap-6 pb-6">
+                <section className="grid gap-2">
+                  <h3 className="text-sm font-semibold">Modo da Lia</h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(Object.keys(MODES) as ModeId[]).map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => updateProject(activeProject.id, { mode: id })}
+                        className={`rounded-xl border p-3 text-left transition-colors ${activeProject.mode === id ? "border-primary bg-primary/10" : "border-border hover:bg-accent"}`}
+                      >
+                        <span className="block text-sm font-medium">{MODES[id].label}</span>
+                        <span className="block text-xs text-muted-foreground">{MODES[id].hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="grid gap-2">
+                  <h3 className="text-sm font-semibold">Ferramentas de escrita</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="sr-only" htmlFor="genre-template">Modelo de gênero</label>
+                    <select
+                      id="genre-template"
+                      value={selectedGenre}
+                      onChange={(event) => setSelectedGenre(event.target.value)}
+                      className="max-w-44 rounded-lg border border-border bg-background px-2 py-2 text-sm"
+                    >
+                      {genreTemplates.map((template) => (
+                        <option key={template.id} value={template.id}>{template.label}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        addGenreTemplate();
+                        setOptionsOpen(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent"
+                    >
+                      <Sparkles className="h-4 w-4" /> Inserir modelo
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsOpen(false);
+                        continueStory();
+                      }}
+                      disabled={busy || !hasStoryResponse}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent disabled:opacity-50"
+                    >
+                      <BookOpen className="h-4 w-4" /> Continuar história
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsOpen(false);
+                        fileInputRef.current?.click();
+                      }}
+                      disabled={busy}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent disabled:opacity-50"
+                    >
+                      <Paperclip className="h-4 w-4" /> Anexar .txt/.docx/.pdf
+                    </button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Arquivos: extraímos o texto; imagens e OCR não são enviados.</p>
+                </section>
+
+                <section className="grid gap-2">
+                  <h3 className="text-sm font-semibold">Projeto</h3>
           <details className="mb-2 rounded-xl border border-border bg-card/70">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
               <BookOpen className="h-4 w-4 text-primary" />
@@ -661,12 +963,33 @@ function Assistente() {
               <span className="ml-auto text-xs font-normal text-muted-foreground">personagens, universo e continuidade</span>
             </summary>
             <div className="grid gap-3 border-t border-border p-4 sm:grid-cols-2">
+              <MemoryField label="Estilo e voz (narração e falas)" value={activeProject.memory.style} onChange={(value) => setMemory("style", value)} />
               <MemoryField label="Sinopse e objetivo" value={activeProject.memory.synopsis} onChange={(value) => setMemory("synopsis", value)} />
               <MemoryField label="Universo e regras" value={activeProject.memory.world} onChange={(value) => setMemory("world", value)} />
               <MemoryField label="Personagens" value={activeProject.memory.characters} onChange={(value) => setMemory("characters", value)} />
               <MemoryField label="Continuidade e fatos estabelecidos" value={activeProject.memory.continuity} onChange={(value) => setMemory("continuity", value)} />
+              <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                <button
+                  type="button"
+                  disabled={busy || memoryBusy}
+                  onClick={() => void updateMemoryFromChat()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {memoryBusy ? "Lia atualizando…" : "Atualizar com a conversa"}
+                </button>
+                {memoryUndo && memoryUndo.projectId === activeProject.id && (
+                  <button
+                    type="button"
+                    onClick={undoMemoryUpdate}
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Desfazer
+                  </button>
+                )}
+              </div>
               <p className="text-xs text-muted-foreground sm:col-span-2">
-                A Lia recebe estas notas em cada conversa deste projeto. Elas ficam só neste navegador.
+                Em "Estilo e voz", descreva como narrar e como os personagens falam (por exemplo: terceira pessoa, falas informais com gírias, tom sombrio). A Lia recebe estas notas em cada conversa deste projeto, e o botão acima atualiza tudo a partir da conversa.
               </p>
             </div>
           </details>
@@ -765,197 +1088,10 @@ function Assistente() {
               )}
             </div>
           </details>
-
-          <div className="flex-1 space-y-5 overflow-y-auto pb-5">
-            {activeProject.messages.map((message, index) =>
-              message.role === "assistant" ? (
-                <div key={message.id} className="flex items-start gap-3">
-                  <LiaAvatar />
-                  <div className="min-w-0 flex-1">
-                    <div className={`rounded-2xl rounded-tl-sm px-4 py-3 leading-relaxed ring-1 ring-border ${message.error ? "bg-destructive/10 text-destructive" : "bg-card"}`}>
-                      {message.content ? (
-                        message.error ? message.content : <Markdown content={message.content} />
-                      ) : (
-                        <span className="animate-pulse text-muted-foreground">Lia está escrevendo…</span>
-                      )}
-                    </div>
-                    {index > 0 && message.content && (
-                      <div className="mt-1 flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => void copyMessage(message)}
-                          aria-label="Copiar resposta"
-                          title={copiedId === message.id ? "Copiado" : "Copiar"}
-                          className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
-                        >
-                          <Copy className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleSpeech(message)}
-                          aria-label={speakingId === message.id ? "Parar leitura em voz alta" : "Ouvir resposta"}
-                          title={speakingId === message.id ? "Parar leitura" : "Ouvir resposta"}
-                          className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
-                        >
-                          {speakingId === message.id ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                        </button>
-                        {busy && index === activeProject.messages.length - 1 ? (
-                          <button
-                            type="button"
-                            onClick={() => abortRef.current?.abort()}
-                            aria-label="Parar resposta"
-                            title="Parar"
-                            className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
-                          >
-                            <Square className="h-4 w-4" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => regenerate(index)}
-                            disabled={busy}
-                            aria-label="Gerar resposta novamente"
-                            title="Gerar novamente"
-                            className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
-                          >
-                            <RotateCcw className="h-4 w-4" />
-                          </button>
-                        )}
-                        {copiedId === message.id && <span className="text-xs text-muted-foreground">Copiado</span>}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div key={message.id} className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-secondary px-4 py-3 text-secondary-foreground">
-                  {message.content}
-                </div>
-              ),
-            )}
-            {activeProject.messages.length === 1 && (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {starters.map((starter) => (
-                  <button
-                    key={starter}
-                    onClick={() => void send(starter)}
-                    disabled={busy}
-                    className="rounded-xl border border-border p-3 text-left text-sm transition-colors hover:bg-accent disabled:opacity-50"
-                  >
-                    {starter}
-                  </button>
-                ))}
+                </section>
               </div>
-            )}
-            <div ref={end} />
-          </div>
-
-          {notice && <p role="status" className="mb-2 text-sm text-muted-foreground">{notice}</p>}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void send(input);
-            }}
-            className="mb-24 rounded-2xl bg-card p-2 shadow-elegant ring-1 ring-border sm:mb-6"
-          >
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <label className="sr-only" htmlFor="genre-template">Modelo de gênero</label>
-              <select
-                id="genre-template"
-                value={selectedGenre}
-                onChange={(event) => setSelectedGenre(event.target.value)}
-                className="max-w-40 rounded-lg border border-border bg-background px-2 py-1.5 text-xs"
-              >
-                {genreTemplates.map((template) => (
-                  <option key={template.id} value={template.id}>{template.label}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={addGenreTemplate}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-accent"
-              >
-                <Sparkles className="h-3.5 w-3.5" /> Inserir modelo
-              </button>
-              <button
-                type="button"
-                onClick={continueStory}
-                disabled={busy || !hasStoryResponse}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-accent disabled:opacity-50"
-              >
-                <BookOpen className="h-3.5 w-3.5" /> Continuar história
-              </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={busy}
-                className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs hover:bg-accent disabled:opacity-50"
-              >
-                <Paperclip className="h-3.5 w-3.5" /> Anexar .txt/.docx/.pdf
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".txt,.docx,.pdf,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  if (file) void attachFile(file);
-                  event.currentTarget.value = "";
-                }}
-              />
-              <button
-                type="button"
-                onClick={toggleDictation}
-                disabled={busy}
-                aria-label={listening ? "Parar ditado" : "Ditado por voz"}
-                title={listening ? "Parar ditado" : "Ditado por voz em português"}
-                className={`ml-auto rounded-lg border border-border p-2 hover:bg-accent disabled:opacity-50 ${listening ? "text-primary" : "text-muted-foreground"}`}
-              >
-                {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-              </button>
-            </div>
-            <div className="flex items-end gap-2">
-              <textarea
-                value={input}
-                maxLength={MAX_INPUT_CHARS}
-                onChange={(event) => setInput(event.target.value)}
-                rows={3}
-                aria-label="Mensagem para a Lia"
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    void send(input);
-                  }
-                }}
-                placeholder="Conte sua ideia para a Lia…"
-                className="min-w-0 flex-1 resize-y bg-transparent px-2 py-1 outline-hidden"
-              />
-              {busy ? (
-                <button
-                  type="button"
-                  onClick={() => abortRef.current?.abort()}
-                  aria-label="Parar resposta"
-                  title="Parar"
-                  className="rounded-xl border border-border p-3 text-muted-foreground hover:bg-accent"
-                >
-                  <Square className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!input.trim()}
-                  aria-label="Enviar"
-                  className="rounded-xl bg-gradient-primary p-3 text-primary-foreground disabled:opacity-50"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            <div className="flex items-center justify-between gap-2 px-2 pt-1 text-xs text-muted-foreground">
-              <span>Arquivos: extraímos texto; imagens e OCR não são enviados.</span>
-              <span>{input.length.toLocaleString("pt-BR")} / {MAX_INPUT_CHARS.toLocaleString("pt-BR")}</span>
-            </div>
-          </form>
+            </SheetContent>
+          </Sheet>
         </>
       )}
     </main>

@@ -183,7 +183,7 @@ function Ferramentas() {
       <p className="mt-2 text-muted-foreground">Escolha uma ferramenta, cole seu texto ou descreva o que precisa.</p>
       <div className="mt-8 grid gap-8 lg:grid-cols-[260px_minmax(0,1fr)]">
         <div className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
-          {(Object.keys(TOOLS) as ToolId[]).map((id) => (
+          {(Object.keys(TOOLS) as ToolId[]).filter((id) => !("hidden" in TOOLS[id])).map((id) => (
             <button
               key={id}
               onClick={() => setTool(id)}
