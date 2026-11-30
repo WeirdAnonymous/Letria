@@ -19,20 +19,56 @@ LETRIA_AI_API_KEY=sua-chave-aqui
 LETRIA_AI_BASE_URL=https://api.openai.com/v1
 LETRIA_AI_MODEL=gpt-4o-mini
 
-# Pedidos por endereço visitante, por dia (padrão: 500).
+# Pedidos por conta/visitante, por dia (padrão: 500).
 LETRIA_DAILY_LIMIT_PER_VISITOR=500
+
+# Limite compartilhado e registro de consumo (recomendado em produção).
+# Chave "service_role" do Supabase: só no servidor, nunca com prefixo VITE_.
+SUPABASE_SERVICE_ROLE_KEY=
+# Cabeçalho de IP confiável do seu host (ex.: cf-connecting-ip na Cloudflare,
+# x-real-ip na Vercel). Sem ele, o Letria usa uma ordem segura padrão.
+LETRIA_TRUSTED_IP_HEADER=
+
+# Controle de custos
+LETRIA_AI_MAX_OUTPUT_TOKENS=4000        # saída máxima numa conversa
+LETRIA_AI_MAX_TOOL_OUTPUT_TOKENS=8000   # saída máxima nas ferramentas
+LETRIA_AI_TIMEOUT_MS=180000             # tempo máximo de uma resposta
+LETRIA_MAX_CONCURRENT_PER_VISITOR=2     # respostas simultâneas por pessoa
+
+# A API exige a confirmação de 18+ (padrão: true).
+LETRIA_REQUIRE_AGE_CONFIRMATION=true
 ```
+
+Modelos de raciocínio (`o1`, `o3`, `o4`, `gpt-5`…) são detectados automaticamente: recebem `max_completion_tokens` e não recebem `temperature`.
+
+### Banco (Supabase)
+
+Rode `supabase/migrations/20261130000000_letria_usage.sql` no SQL Editor. Ele já cria `letria_data` (se ainda não existir) antes do gatilho, então funciona tanto num projeto novo quanto num que já tem a tabela. Ele cria:
+
+- `letria_usage` + funções `letria_consume_request` / `letria_record_output`: limite diário compartilhado entre instâncias e consumo (pedidos, caracteres enviados e recebidos) por conta ou visitante. Só o servidor acessa.
+- `letria_data_history` + gatilho: guarda as 20 últimas versões da nuvem de cada conta sempre que ela é sobrescrita, para recuperar algo perdido numa sincronização.
+
+No fim do arquivo há duas consultas comentadas para conferir se as tabelas e o gatilho foram criados.
+
+Sem `SUPABASE_SERVICE_ROLE_KEY`, o limite volta a ser um contador em memória por instância (o servidor avisa no log).
 
 Qualquer provedor compatível com a API de chat completions do OpenAI funciona (OpenAI, Groq, Together, OpenRouter, modelos self-hosted, etc.).
 
 ## Dados e limites
 
-- Projetos, conversas, versões, memória de personagens/universo e textos salvos ficam no `localStorage` do navegador. Não há conta nem sincronização entre dispositivos; limpar os dados do navegador apaga esses registros.
+- Projetos, conversas, versões, memória e textos salvos ficam no `localStorage` do navegador e, com conta, são sincronizados com o Supabase (veja abaixo).
 - Exporte conversas em TXT ou todos os dados num backup JSON. A importação mantém IDs diferentes e, em caso de ID repetido, usa o registro mais recente.
 - Dite e ouça respostas pelo suporte de voz do navegador. A disponibilidade e a qualidade variam conforme navegador e aparelho.
 - Arquivos TXT, DOCX e PDFs com texto selecionável são convertidos localmente no navegador; imagens e PDFs escaneados não têm OCR.
-- O endpoint aplica um limite diário por endereço IP encaminhado pelo host. O contador padrão vive na memória do processo: reiniciar o servidor zera o contador, e várias instâncias não compartilham o mesmo limite. Para impor um limite global em escala, conecte-o a um armazenamento compartilhado ou exija login.
-- O campo de texto aceita até 200.000 caracteres. O servidor retorna avisos diferentes para limite diário, texto/contexto grande, configuração inválida e indisponibilidade do provedor.
+- Limite diário por conta (com login) ou por IP, guardado no Supabase quando configurado; limite de respostas simultâneas por instância.
+- O campo de texto aceita até 200.000 caracteres.
+- **Estratégia única de contexto** (`src/lib/ai/lia-context.ts`): o navegador envia até 60 mensagens, o servidor aceita as mesmas 60 e corta pelo orçamento de caracteres mantendo as mais novas. O que fica de fora é coberto pelo "Resumo da história até agora" da memória.
+- **Memória em camadas:** histórico completo (no aparelho/nuvem) → resumo progressivo → memória do projeto (estilo, sinopse, universo, personagens, continuidade) → contexto enviado à Lia. "Atualizar com a conversa" processa todas as mensagens ainda não incorporadas, em partes, e lembra até onde já leu.
+- Erros diferenciados: falha de conexão, limite do provedor, modelo incompatível, contexto grande, tempo esgotado, resposta interrompida (o texto parcial é mantido), limite diário, geração simultânea, falha ao salvar.
+
+## Instruções da Lia
+
+Ficam em `src/lib/ai/`: `lia-personality.ts`, `lia-writing-rules.ts` (inclui as regras de cada modo), `lia-safety.ts`, `lia-memory.ts`, `lia-context.ts` (contexto e identificação do tipo de pedido: conversar, cena, revisar, planejar, alterar o projeto), `lia-models.ts`, `lia-errors.ts`, `memory-update.ts` e `index.ts`, que monta o prompt. Os testes em `src/test/` cobrem cada parte.
 
 ## Desenvolvimento
 
@@ -60,7 +96,6 @@ npm run dev
 ## Próximos passos (roadmap)
 
 - Estúdio de escrita (editor de capítulos, linha do tempo, relações e organização…)
-- Contas e sincronização de projetos entre dispositivos
 - Exportação DOCX / PDF
 - Planos gratuito e premium
 
@@ -69,7 +104,7 @@ npm run dev
 
 O Letria pode salvar as histórias na nuvem, ligadas a uma conta (e-mail e senha), e sincronizar entre aparelhos.
 
-1. Crie um projeto no Supabase e, no **SQL Editor**, rode:
+1. Crie um projeto no Supabase e, no **SQL Editor**, rode o arquivo de migração acima (ele já inclui esta tabela). Para referência, a parte de `letria_data` é:
 
 ```sql
 create table public.letria_data (
@@ -87,7 +122,7 @@ create policy "apagar o proprio" on public.letria_data for delete using (auth.ui
 2. A URL do projeto e a chave *publishable* ficam em `src/lib/supabase.ts` (são públicas). Para trocar, use as variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY`.
 3. Nunca coloque a chave `service_role`/*secret* no código nem no repositório.
 
-Como funciona: os dados continuam salvos no navegador e uma cópia é enviada à nuvem poucos segundos depois de cada mudança. Ao entrar em outro aparelho, as histórias são mescladas (o registro mais recente vence quando o ID é o mesmo). Ao sair da conta, os dados são removidos do aparelho e continuam na nuvem. Limitações: ainda não há recuperação de senha por e-mail, e usar o Letria não exige login.
+Como funciona: os dados continuam salvos no navegador e uma cópia é enviada à nuvem poucos segundos depois de cada mudança. Ao entrar em outro aparelho, as histórias são mescladas (o registro mais recente vence quando o ID é o mesmo). Ao sair da conta, os dados são removidos do aparelho e continuam na nuvem. Para não perder o trabalho de um aparelho, a gravação na nuvem só acontece se ninguém a alterou desde a última leitura; se alterou, os dados são mesclados antes de enviar. Cada versão sobrescrita fica em `letria_data_history` (20 últimas).
 
 ### Login com Google, recuperar senha e exigir login
 
@@ -97,4 +132,28 @@ Como funciona: os dados continuam salvos no navegador e uma cópia é enviada à
 
 ### Conteúdo adulto e proteção
 
-O Letria é voltado a adultos: a Lia aceita ficção adulta entre personagens maiores de 18 anos, e há uma confirmação de maioridade (18+) na primeira visita (declaração guardada só no navegador). As instruções da Lia (`src/lib/letria-ai.server.ts`) têm um limite fixo: nunca escrever conteúdo sexual envolvendo menores de 18 anos nem personagens descritos como crianças ou adolescentes.
+O Letria é voltado a adultos: a Lia aceita ficção adulta entre personagens maiores de 18 anos, e há uma confirmação de maioridade (18+) na primeira visita. A confirmação é uma declaração, mas também é exigida pela API (cabeçalho do navegador ou `age_confirmed_at` na conta, que vale em todos os aparelhos). Além do prompt, o servidor faz uma triagem própria (`src/lib/ai/lia-safety.ts`) e recusa antes de chamar a IA pedidos que combinem menores de idade com conteúdo sexual. As instruções da Lia têm um limite fixo: nunca escrever conteúdo sexual envolvendo menores de 18 anos nem personagens descritos como crianças ou adolescentes.
+
+## Limites conhecidos (leia antes de publicar)
+
+- **Confirmação de idade é uma declaração, não uma verificação.** O servidor aceita o aviso do navegador ou o campo da conta, e os dois podem ser alterados pelo próprio usuário. Para uma plataforma 18+ pública, use um serviço real de verificação de idade e consulte as regras do seu país.
+- **A triagem de segurança é por palavras.** Ela agora olha todo o contexto enviado (histórico e memória), mas não substitui moderação: o modelo e as regras do prompt continuam sendo parte da proteção.
+- **Gerações simultâneas** são contadas em memória por instância. Com várias instâncias, cada uma tem seu próprio contador (o limite diário é compartilhado pelo Supabase).
+- **IP de visitantes:** defina `LETRIA_TRUSTED_IP_HEADER` conforme o host (ex.: `cf-connecting-ip` na Cloudflare). Sem nenhum cabeçalho, visitantes sem conta dividem o mesmo limite, e o servidor avisa no log.
+- **Histórico de versões** (`letria_data_history`) fica guardado, mas ainda não há tela para ver e restaurar.
+
+## Variáveis de ambiente (Vercel)
+
+```env
+LETRIA_AI_API_KEY=
+LETRIA_AI_BASE_URL=https://openrouter.ai/api/v1
+LETRIA_AI_MODEL=
+LETRIA_AI_MAX_OUTPUT_TOKENS=16000
+LETRIA_AI_MAX_TOOL_OUTPUT_TOKENS=32000
+LETRIA_TRUSTED_IP_HEADER=x-real-ip
+SUPABASE_SERVICE_ROLE_KEY=   # só na Vercel; nunca no GitHub
+```
+
+Limite diário compartilhado: rode `supabase/migrations/20261130000000_letria_usage.sql` no SQL Editor do Supabase e cadastre a `SUPABASE_SERVICE_ROLE_KEY` na Vercel. Sem isso, o contador volta a ser por instância.
+
+Histórico na nuvem: o trigger guarda as **5** versões anteriores de `letria_data` (antes eram 20), para não estourar o plano gratuito com histórias grandes.

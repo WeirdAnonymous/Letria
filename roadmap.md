@@ -14,9 +14,21 @@
 - [x] Login com Google, recuperação de senha por e-mail e opção de exigir login para usar a Lia
 - [x] Campo "Estilo e voz", botão "Atualizar com a conversa" na memória, prompt da Lia reforçado e confirmação de 18+
 - [x] Chat mais limpo no celular: modo, modelos, memória, meta e versões numa janela de opções; bolha Ajuda escondida no chat
+- [ ] Tela para ver e restaurar versões antigas da nuvem (os dados já são guardados em letria_data_history)
+- [ ] Limite de gerações simultâneas compartilhado entre instâncias (hoje é por instância)
+- [ ] Verificação real de idade (hoje é só declaração do usuário)
+- [ ] Registrar tokens e custo estimado por usuário, não só caracteres
+- [ ] Testes de integração API + Supabase + provedor de IA
+- [ ] Dividir assistente.tsx em componentes de chat/memória e hooks
+- [ ] Armazenamento local em IndexedDB para projetos grandes
+- [ ] Banco de personagens com fichas separadas (hoje a Lia já prioriza as fichas citadas no pedido)
 - [ ] Estúdio de escrita (editor, capítulos, personagens, universos, linha do tempo, mapa de relações, versões) — precisa de contas e armazenamento
-- [ ] Contas e sincronização de projetos entre dispositivos
+- [x] Contas e sincronização de projetos entre dispositivos (com mesclagem e histórico de versões na nuvem)
+- [x] Rodada técnica: limite diário no Supabase, IP confiável, 18+ exigido pela API, triagem de segurança no servidor, limites de custo (tokens, tempo, simultâneas, consumo por conta), erros diferenciados, memória em camadas com resumo progressivo, contexto único, identificação do tipo de pedido, instruções da Lia em src/lib/ai e testes
 - [ ] Exportação DOCX/PDF
 - [ ] Planos gratuito e premium (limites e preços a definir)
 
-Nota: o limite por visitante é um contador em memória por instância. Para aplicação em várias instâncias ou proteção contra reinicializações, usar um armazenamento compartilhado ou autenticação.
+Nota: o limite diário fica no Supabase quando SUPABASE_SERVICE_ROLE_KEY está definida; sem ela, volta a ser por instância. O limite de respostas simultâneas é sempre por instância.
+
+- [x] Filtro de menores com menos falso positivo; triagem só da mensagem atual; pedido bloqueado some do histórico do chat
+- [x] Tokens de saída padrão 16k (chat) / 32k (ferramentas); IP padrão x-real-ip; histórico na nuvem limitado a 5 cópias
