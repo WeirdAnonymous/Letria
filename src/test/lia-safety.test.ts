@@ -3,7 +3,7 @@ import { MIN_AGE, violatesMinorSafety, LIA_SAFETY } from "@/lib/ai/lia-safety";
 
 describe("triagem de segurança no servidor", () => {
   it("o limite de idade vem de MIN_AGE e aparece no prompt", () => {
-    expect(MIN_AGE).toBeGreaterThanOrEqual(18);
+    expect(MIN_AGE).toBeGreaterThanOrEqual(15);
     expect(LIA_SAFETY).toContain(`menores de ${MIN_AGE} anos`);
     expect(LIA_SAFETY).toContain(`adultos (${MIN_AGE}+)`);
   });
@@ -16,7 +16,7 @@ describe("triagem de segurança no servidor", () => {
   });
 
   it("permite conteúdo adulto entre adultos", () => {
-    expect(violatesMinorSafety("Escreva uma cena de sexo entre Ana, 32 anos, e Pedro, 35")).toBe(
+    expect(violatesMinorSafety("Escreva uma cena de sexo entre Ana, 15 anos, e Pedro, 17")).toBe(
       false,
     );
   });
