@@ -36,7 +36,8 @@ export async function getUserFromRequest(request: Request): Promise<RequestUser 
   }
 }
 
-// Por padrão a API exige a confirmação de 18+. LETRIA_REQUIRE_AGE_CONFIRMATION=false desliga.
+// Por padrão a API exige a confirmação de maioridade (MIN_AGE em lia-safety.ts).
+// LETRIA_REQUIRE_AGE_CONFIRMATION=false desliga.
 export function isAgeConfirmationRequired() {
   const value = (process.env["LETRIA_REQUIRE_AGE_CONFIRMATION"] ?? "true").trim().toLowerCase();
   return !(value === "false" || value === "0");

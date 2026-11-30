@@ -1,5 +1,6 @@
-// Confirmação de 18+. É só uma declaração (cabeçalho/localStorage/metadata) — qualquer um
-// pode fabricar. Não é verificação de documento. Quem realmente barra conteúdo proibido
+// Confirmação de maioridade (idade mínima = MIN_AGE em src/lib/ai/lia-safety.ts).
+// É só uma declaração (cabeçalho/localStorage/metadata) — qualquer um pode fabricar.
+// Não é verificação de documento. Quem realmente barra conteúdo proibido
 // é o filtro no servidor + a regra no prompt. No navegador a marca pode ser apagada; quem protege
 // de fato é o servidor, que recusa pedidos sem a confirmação e faz a triagem de conteúdo.
 // Para quem tem conta, a confirmação também fica salva na conta (user_metadata).
