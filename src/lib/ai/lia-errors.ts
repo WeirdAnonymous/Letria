@@ -1,4 +1,6 @@
 // Códigos de erro compartilhados entre servidor e navegador.
+import { MIN_AGE } from "./lia-safety";
+
 export const LETRIA_ERROR_CODES = [
   "AI_NOT_CONFIGURED",
   "TEXT_TOO_LARGE",
@@ -45,8 +47,7 @@ export const ERROR_MESSAGES: Record<LetriaErrorCode, string> = {
   INVALID_REQUEST: "O pedido está inválido. Revise o texto e tente novamente.",
   ORIGIN_NOT_ALLOWED: "Este pedido veio de um endereço não autorizado.",
   LOGIN_REQUIRED: "Entre na sua conta (ícone de pessoa no topo) para conversar com a Lia.",
-  AGE_NOT_CONFIRMED:
-    "Confirme que você tem 18 anos ou mais para usar a Lia. Recarregue a página para ver a confirmação.",
+  AGE_NOT_CONFIRMED: `Confirme que você tem ${MIN_AGE} anos ou mais para usar a Lia. Recarregue a página para ver a confirmação.`,
   SAFETY_BLOCKED:
     "Não posso escrever conteúdo sexual envolvendo menores de idade ou personagens com aparência infantil. Posso seguir a história de outro jeito, com personagens adultos.",
   SAVE_FAILED:
