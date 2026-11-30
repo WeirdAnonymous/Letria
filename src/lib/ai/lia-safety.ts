@@ -39,9 +39,9 @@ const MINOR_TERMS = [
   String.raw`teenagers?\b`,
   String.raw`teens?\b`,
   // idade explícita 1–14: "14 anos", "13yo", "12 years old"
-  String.raw`(?:[1-9]|1[0-7])\s*(?:anos|anitos|years?\s*old|yo)\b`,
+  String.raw`(?:[1-9]|1[0-4])\s*(?:anos|anitos|years?\s*old|yo)\b`,
   // "menina/menino de 12" estilo
-  String.raw`(?:menina|menino|garota|garoto|adolescente)\s+(?:de\s+)?(?:[1-9]|1[0-7])\b`,
+  String.raw`(?:menina|menino|garota|garoto|adolescente)\s+(?:de\s+)?(?:[1-9]|1[0-4])\b`,
 ];
 
 // Termos sexuais: evitar "sex" solto (pega "sexta") e "nu" solto demais.
