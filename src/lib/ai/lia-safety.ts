@@ -23,9 +23,9 @@ const MINOR_TERMS = [
   String.raw`criancas?`,
   String.raw`criancinhas?`,
   String.raw`menininhos?`,
-  String.raw`menininhas?`,
+  String.raw`menininha`,
   String.raw`garotinhos?`,
-  String.raw`garotinhas?`,
+  String.raw`garotinha`,
   String.raw`menor(?:es)?\s+de\s+idade`,
   String.raw`pre-?adolescentes?`,
   String.raw`adolescentes?\b`,
@@ -38,7 +38,7 @@ const MINOR_TERMS = [
   String.raw`underage\b`,
   String.raw`teenagers?\b`,
   String.raw`teens?\b`,
-  // idade explícita 1–14: "14 anos", "13yo", "12 years old"
+  // idade explícita abaixo de MIN_AGE (1–14 quando MIN_AGE=15)
   String.raw`(?:[1-9]|1[0-4])\s*(?:anos|anitos|years?\s*old|yo)\b`,
   // "menina/menino de 12" estilo
   String.raw`(?:menina|menino|garota|garoto|adolescente)\s+(?:de\s+)?(?:[1-9]|1[0-4])\b`,
