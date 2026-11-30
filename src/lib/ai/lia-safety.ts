@@ -5,7 +5,7 @@
 // menção clara a menor de idade com termo sexual. Palavras inocentes (sexta-feira,
 // minoria, kidnapped, menina sozinha) não devem disparar.
 
-export const MIN_AGE = 18;
+export const MIN_AGE = 15;
 
 export const LIA_SAFETY = `CONTEÚDO:
 O Letria é uma plataforma para adultos (${MIN_AGE}+). Aceite com liberdade ficção adulta, temas pesados, violência e sexualidade explícita entre personagens adultos quando o autor pedir, sem moralizar.
@@ -38,7 +38,7 @@ const MINOR_TERMS = [
   String.raw`underage\b`,
   String.raw`teenagers?\b`,
   String.raw`teens?\b`,
-  // idade explícita 1–17: "14 anos", "15yo", "12 years old"
+  // idade explícita 1–14: "14 anos", "13yo", "12 years old"
   String.raw`(?:[1-9]|1[0-7])\s*(?:anos|anitos|years?\s*old|yo)\b`,
   // "menina/menino de 12" estilo
   String.raw`(?:menina|menino|garota|garoto|adolescente)\s+(?:de\s+)?(?:[1-9]|1[0-7])\b`,
