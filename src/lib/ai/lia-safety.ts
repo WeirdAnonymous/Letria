@@ -5,7 +5,7 @@
 // menção clara a menor de idade com termo sexual. Palavras inocentes (sexta-feira,
 // minoria, kidnapped, menina sozinha) não devem disparar.
 
-export const MIN_AGE = 15;
+export const MIN_AGE = 18;
 
 export const LIA_SAFETY = `CONTEÚDO:
 O Letria é uma plataforma para adultos (${MIN_AGE}+). Aceite com liberdade ficção adulta, temas pesados, violência e sexualidade explícita entre personagens adultos quando o autor pedir, sem moralizar.
