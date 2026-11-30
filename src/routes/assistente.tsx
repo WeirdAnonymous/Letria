@@ -18,10 +18,18 @@ import {
 } from "lucide-react";
 import { ChatHistorySheet } from "@/components/chat-history-sheet";
 import { Markdown } from "@/components/markdown";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { LiaAvatar } from "@/components/site-chrome";
 import { extractDocumentText } from "@/lib/document-extract";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
+import { fitHistory } from "@/lib/ai/lia-context";
+import { batchText, parseMemoryResponse, pendingBatches } from "@/lib/ai/memory-update";
 import { MODES, type ModeId } from "@/lib/letria-prompts";
 import {
   createBackupSnapshot,
@@ -48,9 +56,15 @@ export const Route = createFileRoute("/assistente")({
   head: () => ({
     meta: [
       { title: "Assistente — Letria" },
-      { name: "description", content: "Converse com a Lia e desenvolva suas ideias, histórias e textos." },
+      {
+        name: "description",
+        content: "Converse com a Lia e desenvolva suas ideias, histórias e textos.",
+      },
       { property: "og:title", content: "Assistente — Letria" },
-      { property: "og:description", content: "Converse com a Lia, a bibliotecária de IA do Letria." },
+      {
+        property: "og:description",
+        content: "Converse com a Lia, a bibliotecária de IA do Letria.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -135,7 +149,8 @@ function downloadTextFile(filename: string, content: string, type: string) {
 function mergeById<T extends { id: string }>(current: T[], imported: T[]) {
   const merged = new Map(current.map((item) => [item.id, item]));
   const timestamp = (item: T | undefined) => {
-    const record = item as (T & { updatedAt?: string; savedAt?: string; createdAt?: string }) | undefined;
+    const record = item as
+      (T & { updatedAt?: string; savedAt?: string; createdAt?: string }) | undefined;
     const date = record?.updatedAt ?? record?.savedAt ?? record?.createdAt ?? "";
     return Date.parse(date) || 0;
   };
@@ -189,7 +204,9 @@ function Assistente() {
   const [notice, setNotice] = useState("");
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [memoryBusy, setMemoryBusy] = useState(false);
-  const [memoryUndo, setMemoryUndo] = useState<{ projectId: string; memory: ProjectMemory } | null>(null);
+  const [memoryUndo, setMemoryUndo] = useState<{ projectId: string; memory: ProjectMemory } | null>(
+    null,
+  );
   const [storageWarning, setStorageWarning] = useState(false);
   const [copiedId, setCopiedId] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -204,12 +221,11 @@ function Assistente() {
   const activeProject = projects.find((project) => project.id === activeId);
   const today = localDateKey();
   const wordsToday =
-    activeProject?.dailyWordProgress.date === today
-      ? activeProject.dailyWordProgress.words
-      : 0;
+    activeProject?.dailyWordProgress.date === today ? activeProject.dailyWordProgress.words : 0;
   const hasStoryResponse = Boolean(
     activeProject?.messages.some(
-      (message, index) => index > 0 && message.role === "assistant" && message.content && !message.error,
+      (message, index) =>
+        index > 0 && message.role === "assistant" && message.content && !message.error,
     ),
   );
 
@@ -217,7 +233,8 @@ function Assistente() {
     const saved = readProjects();
     const initial = saved.length ? saved : [createProject()];
     initial.sort(
-      (a, b) => Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+      (a, b) =>
+        Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
     );
     setProjects(initial);
     setActiveId(initial[0]!.id);
@@ -278,7 +295,11 @@ function Assistente() {
 
   function deleteProject(id: string) {
     const project = projects.find((item) => item.id === id);
-    if (!project || !window.confirm(`Apagar permanentemente “${project.title}” e sua memória salva?`)) return;
+    if (
+      !project ||
+      !window.confirm(`Apagar permanentemente “${project.title}” e sua memória salva?`)
+    )
+      return;
     const remaining = projects.filter((item) => item.id !== id);
     const nextProjects = remaining.length ? remaining : [createProject()];
     setProjects(nextProjects);
@@ -357,15 +378,13 @@ function Assistente() {
     }
 
     const visibleBase = options?.visibleBase ?? project.messages;
-    const requestHistory =
-      options?.requestHistory ??
-      [
-        ...project.messages
-          .slice(1)
-          .filter((message) => !message.error)
-          .map(({ role, content }) => ({ role, content })),
-        { role: "user" as const, content: trimmed },
-      ];
+    const requestHistory = options?.requestHistory ?? [
+      ...project.messages
+        .slice(1)
+        .filter((message) => !message.error)
+        .map(({ role, content }) => ({ role, content })),
+      { role: "user" as const, content: trimmed },
+    ];
     const userMessage: StoredMessage = { id: createId(), role: "user", content: trimmed };
     const assistantMessage: StoredMessage = { id: createId(), role: "assistant", content: "" };
     const title =
@@ -378,10 +397,7 @@ function Assistente() {
     const sentWords = trimmed.split(/\s+/).filter(Boolean).length;
     const dailyWordProgress = {
       date: progressDate,
-      words:
-        options?.countTowardsGoal === false
-          ? previousWords
-          : previousWords + sentWords,
+      words: options?.countTowardsGoal === false ? previousWords : previousWords + sentWords,
     };
 
     updateProject(project.id, {
@@ -403,7 +419,8 @@ function Assistente() {
         {
           mode: project.mode,
           creativity: project.creativity,
-          messages: requestHistory.slice(-30).map(({ role, content }) => ({ role, content })),
+          messages: fitHistory(requestHistory.map(({ role, content }) => ({ role, content })))
+            .messages,
           memory: project.memory,
         },
         (chunk) => {
@@ -438,20 +455,42 @@ function Assistente() {
       }
     } catch (error) {
       if (!controller.signal.aborted) {
+        const code = error instanceof LetriaClientError ? error.code : "";
         const message =
           error instanceof LetriaClientError
             ? error.message
             : "A conexão foi interrompida. Tente gerar a resposta novamente.";
-        setProjects((current) =>
-          current.map((item) => {
-            if (item.id !== project.id) return item;
-            const messages = [...item.messages];
-            const last = messages[messages.length - 1];
-            if (last?.id !== assistantMessage.id) return item;
-            messages[messages.length - 1] = { ...last, content: message, error: message };
-            return { ...item, messages, updatedAt: new Date().toISOString() };
-          }),
-        );
+
+        // Pedido bloqueado pela triagem: remove a mensagem do autor e a bolha de erro
+        // para o histórico não ficar envenenado e travar as próximas mensagens.
+        if (code === "SAFETY_BLOCKED") {
+          setProjects((current) =>
+            current.map((item) => {
+              if (item.id !== project.id) return item;
+              return {
+                ...item,
+                messages: visibleBase,
+                updatedAt: new Date().toISOString(),
+              };
+            }),
+          );
+          setNotice(message);
+        } else {
+          setProjects((current) =>
+            current.map((item) => {
+              if (item.id !== project.id) return item;
+              const messages = [...item.messages];
+              const last = messages[messages.length - 1];
+              if (last?.id !== assistantMessage.id) return item;
+              // Se a resposta foi cortada no meio, mantém o que já chegou e avisa abaixo.
+              const partial = error instanceof LetriaClientError ? error.partial.trim() : "";
+              messages[messages.length - 1] = partial
+                ? { ...last, content: `${partial}\n\n_${message}_` }
+                : { ...last, content: message, error: message };
+              return { ...item, messages, updatedAt: new Date().toISOString() };
+            }),
+          );
+        }
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
@@ -514,8 +553,8 @@ function Assistente() {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(textForSpeech(message.content));
     utterance.lang = "pt-BR";
-    utterance.onend = () => setSpeakingId((current) => current === message.id ? "" : current);
-    utterance.onerror = () => setSpeakingId((current) => current === message.id ? "" : current);
+    utterance.onend = () => setSpeakingId((current) => (current === message.id ? "" : current));
+    utterance.onerror = () => setSpeakingId((current) => (current === message.id ? "" : current));
     setSpeakingId(message.id);
     window.speechSynthesis.speak(utterance);
   }
@@ -544,7 +583,9 @@ function Assistente() {
       const next = `${base}${base ? "\n\n" : ""}${transcript}`;
       if (next.length > MAX_INPUT_CHARS) {
         setInput(next.slice(0, MAX_INPUT_CHARS));
-        setNotice(`O ditado parou no limite de ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`);
+        setNotice(
+          `O ditado parou no limite de ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`,
+        );
         recognition.stop();
         return;
       }
@@ -580,51 +621,45 @@ function Assistente() {
   async function updateMemoryFromChat() {
     if (!activeProject || busy || memoryBusy) return;
     const project = activeProject;
-    const conversation = project.messages
-      .filter((message) => !message.error && message.content.trim())
-      .slice(-40)
-      .map((message) => `${message.role === "user" ? "Autor" : "Lia"}: ${message.content}`)
-      .join("\n\n");
-    if (!conversation.trim()) {
-      setNotice("Ainda não há conversa para a Lia resumir na memória.");
+    // Processa tudo o que ainda não entrou na memória, em lotes, e não só as últimas mensagens.
+    const room = Math.max(1000, MAX_INPUT_CHARS - 60_000);
+    const batches = pendingBatches(project.messages, project.memoryCursor, room, project.memory);
+    if (!batches.length) {
+      setNotice(
+        project.memoryCursor
+          ? "A memória já está em dia com esta conversa."
+          : "Ainda não há conversa para a Lia resumir na memória.",
+      );
       return;
     }
-    const current = [
-      ["Estilo e voz", project.memory.style],
-      ["Sinopse", project.memory.synopsis],
-      ["Universo e regras", project.memory.world],
-      ["Personagens", project.memory.characters],
-      ["Continuidade", project.memory.continuity],
-    ]
-      .map(([label, value]) => `${label}:\n${value || "(vazio)"}`)
-      .join("\n\n");
-    const room = Math.max(1000, MAX_INPUT_CHARS - current.length - 100);
-    const text = `MEMÓRIA ATUAL:\n${current}\n\nCONVERSA RECENTE:\n${conversation.slice(-room)}`;
 
     setMemoryBusy(true);
-    setNotice("");
-    let output = "";
+    setNotice(batches.length > 1 ? `Lia lendo a conversa em ${batches.length} partes…` : "");
+    let memory = project.memory;
+    let cursor = project.memoryCursor;
+    let done = 0;
     try {
-      await streamLetria({ tool: "memoria", text, instructions: "" }, (chunk) => {
-        output += chunk;
-      });
-      const start = output.indexOf("{");
-      const end = output.lastIndexOf("}");
-      if (start < 0 || end <= start) throw new Error("formato");
-      const value = JSON.parse(output.slice(start, end + 1)) as Record<string, unknown>;
-      const pick = (key: keyof ProjectMemory) =>
-        typeof value[key] === "string" ? (value[key] as string).trim() : project.memory[key];
-      const next: ProjectMemory = {
-        style: pick("style"),
-        synopsis: pick("synopsis"),
-        world: pick("world"),
-        characters: pick("characters"),
-        continuity: pick("continuity"),
-      };
+      for (const batch of batches) {
+        let output = "";
+        await streamLetria(
+          { tool: "memoria", text: batchText(memory, batch, room), instructions: "" },
+          (chunk) => {
+            output += chunk;
+          },
+        );
+        memory = parseMemoryResponse(output, memory);
+        cursor = batch[batch.length - 1]?.id ?? cursor;
+        done += 1;
+      }
       setMemoryUndo({ projectId: project.id, memory: project.memory });
-      updateProject(project.id, { memory: next });
+      updateProject(project.id, { memory, ...(cursor ? { memoryCursor: cursor } : {}) });
       setNotice("Memória atualizada pela Lia. Confira os campos; dá para desfazer.");
     } catch (error) {
+      if (done > 0) {
+        // Guarda o progresso das partes que deram certo.
+        setMemoryUndo({ projectId: project.id, memory: project.memory });
+        updateProject(project.id, { memory, ...(cursor ? { memoryCursor: cursor } : {}) });
+      }
       setNotice(
         error instanceof LetriaClientError
           ? error.message
@@ -651,7 +686,9 @@ function Assistente() {
       return;
     }
     setInput(next);
-    setNotice(`Modelo de ${template.label.toLocaleLowerCase("pt-BR")} inserido. Personalize antes de enviar.`);
+    setNotice(
+      `Modelo de ${template.label.toLocaleLowerCase("pt-BR")} inserido. Personalize antes de enviar.`,
+    );
   }
 
   async function attachFile(file: File) {
@@ -662,7 +699,9 @@ function Assistente() {
         .filter(Boolean)
         .join("\n\n");
       if (next.length > MAX_INPUT_CHARS) {
-        setNotice(`O arquivo mais o texto atual ultrapassam ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`);
+        setNotice(
+          `O arquivo mais o texto atual ultrapassam ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`,
+        );
         return;
       }
       setInput(next);
@@ -719,11 +758,19 @@ function Assistente() {
                 <div key={message.id} className="flex items-start gap-3">
                   <LiaAvatar />
                   <div className="min-w-0 flex-1">
-                    <div className={`rounded-2xl rounded-tl-sm px-4 py-3 leading-relaxed ring-1 ring-border ${message.error ? "bg-destructive/10 text-destructive" : "bg-card"}`}>
+                    <div
+                      className={`rounded-2xl rounded-tl-sm px-4 py-3 leading-relaxed ring-1 ring-border ${message.error ? "bg-destructive/10 text-destructive" : "bg-card"}`}
+                    >
                       {message.content ? (
-                        message.error ? message.content : <Markdown content={message.content} />
+                        message.error ? (
+                          message.content
+                        ) : (
+                          <Markdown content={message.content} />
+                        )
                       ) : (
-                        <span className="animate-pulse text-muted-foreground">Lia está escrevendo…</span>
+                        <span className="animate-pulse text-muted-foreground">
+                          Lia está escrevendo…
+                        </span>
                       )}
                     </div>
                     {index > 0 && message.content && (
@@ -740,11 +787,19 @@ function Assistente() {
                         <button
                           type="button"
                           onClick={() => toggleSpeech(message)}
-                          aria-label={speakingId === message.id ? "Parar leitura em voz alta" : "Ouvir resposta"}
+                          aria-label={
+                            speakingId === message.id
+                              ? "Parar leitura em voz alta"
+                              : "Ouvir resposta"
+                          }
                           title={speakingId === message.id ? "Parar leitura" : "Ouvir resposta"}
                           className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
-                          {speakingId === message.id ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                          {speakingId === message.id ? (
+                            <VolumeX className="h-4 w-4" />
+                          ) : (
+                            <Volume2 className="h-4 w-4" />
+                          )}
                         </button>
                         {busy && index === activeProject.messages.length - 1 ? (
                           <button
@@ -768,13 +823,18 @@ function Assistente() {
                             <RotateCcw className="h-4 w-4" />
                           </button>
                         )}
-                        {copiedId === message.id && <span className="text-xs text-muted-foreground">Copiado</span>}
+                        {copiedId === message.id && (
+                          <span className="text-xs text-muted-foreground">Copiado</span>
+                        )}
                       </div>
                     )}
                   </div>
                 </div>
               ) : (
-                <div key={message.id} className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-secondary px-4 py-3 text-secondary-foreground">
+                <div
+                  key={message.id}
+                  className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-secondary px-4 py-3 text-secondary-foreground"
+                >
                   {message.content}
                 </div>
               ),
@@ -796,7 +856,11 @@ function Assistente() {
             <div ref={end} />
           </div>
 
-          {notice && <p role="status" className="mb-2 text-sm text-muted-foreground">{notice}</p>}
+          {notice && (
+            <p role="status" className="mb-2 text-sm text-muted-foreground">
+              {notice}
+            </p>
+          )}
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -882,7 +946,9 @@ function Assistente() {
             <SheetContent side="bottom" className="max-h-[88dvh] overflow-y-auto rounded-t-2xl">
               <SheetHeader>
                 <SheetTitle>Opções do chat</SheetTitle>
-                <SheetDescription>Modo da Lia, ferramentas de escrita e configurações do projeto.</SheetDescription>
+                <SheetDescription>
+                  Modo da Lia, ferramentas de escrita e configurações do projeto.
+                </SheetDescription>
               </SheetHeader>
               <div className="mt-4 grid gap-6 pb-6">
                 <section className="grid gap-2">
@@ -896,7 +962,9 @@ function Assistente() {
                         className={`rounded-xl border p-3 text-left transition-colors ${activeProject.mode === id ? "border-primary bg-primary/10" : "border-border hover:bg-accent"}`}
                       >
                         <span className="block text-sm font-medium">{MODES[id].label}</span>
-                        <span className="block text-xs text-muted-foreground">{MODES[id].hint}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {MODES[id].hint}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -905,7 +973,9 @@ function Assistente() {
                 <section className="grid gap-2">
                   <h3 className="text-sm font-semibold">Ferramentas de escrita</h3>
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="sr-only" htmlFor="genre-template">Modelo de gênero</label>
+                    <label className="sr-only" htmlFor="genre-template">
+                      Modelo de gênero
+                    </label>
                     <select
                       id="genre-template"
                       value={selectedGenre}
@@ -913,7 +983,9 @@ function Assistente() {
                       className="max-w-44 rounded-lg border border-border bg-background px-2 py-2 text-sm"
                     >
                       {genreTemplates.map((template) => (
-                        <option key={template.id} value={template.id}>{template.label}</option>
+                        <option key={template.id} value={template.id}>
+                          {template.label}
+                        </option>
                       ))}
                     </select>
                     <button
@@ -951,143 +1023,204 @@ function Assistente() {
                       <Paperclip className="h-4 w-4" /> Anexar .txt/.docx/.pdf
                     </button>
                   </div>
-                  <p className="text-xs text-muted-foreground">Arquivos: extraímos o texto; imagens e OCR não são enviados.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Arquivos: extraímos o texto; imagens e OCR não são enviados.
+                  </p>
                 </section>
 
                 <section className="grid gap-2">
                   <h3 className="text-sm font-semibold">Projeto</h3>
-          <details className="mb-2 rounded-xl border border-border bg-card/70">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
-              <BookOpen className="h-4 w-4 text-primary" />
-              Memória do projeto
-              <span className="ml-auto text-xs font-normal text-muted-foreground">personagens, universo e continuidade</span>
-            </summary>
-            <div className="grid gap-3 border-t border-border p-4 sm:grid-cols-2">
-              <MemoryField label="Estilo e voz (narração e falas)" value={activeProject.memory.style} onChange={(value) => setMemory("style", value)} />
-              <MemoryField label="Sinopse e objetivo" value={activeProject.memory.synopsis} onChange={(value) => setMemory("synopsis", value)} />
-              <MemoryField label="Universo e regras" value={activeProject.memory.world} onChange={(value) => setMemory("world", value)} />
-              <MemoryField label="Personagens" value={activeProject.memory.characters} onChange={(value) => setMemory("characters", value)} />
-              <MemoryField label="Continuidade e fatos estabelecidos" value={activeProject.memory.continuity} onChange={(value) => setMemory("continuity", value)} />
-              <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                <button
-                  type="button"
-                  disabled={busy || memoryBusy}
-                  onClick={() => void updateMemoryFromChat()}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-50"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  {memoryBusy ? "Lia atualizando…" : "Atualizar com a conversa"}
-                </button>
-                {memoryUndo && memoryUndo.projectId === activeProject.id && (
-                  <button
-                    type="button"
-                    onClick={undoMemoryUpdate}
-                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" /> Desfazer
-                  </button>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground sm:col-span-2">
-                Em "Estilo e voz", descreva como narrar e como os personagens falam (por exemplo: terceira pessoa, falas informais com gírias, tom sombrio). A Lia recebe estas notas em cada conversa deste projeto, e o botão acima atualiza tudo a partir da conversa.
-              </p>
-            </div>
-          </details>
-
-          <details className="mb-2 rounded-xl border border-border bg-card/70">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
-              <SlidersHorizontal className="h-4 w-4 text-primary" />
-              Meta e criatividade
-            </summary>
-            <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
-              <label className="space-y-2 text-sm">
-                <span className="flex items-center justify-between gap-2 font-medium">
-                  Criatividade
-                  <span className="text-xs font-normal text-muted-foreground">
-                    {activeProject.creativity < 35 ? "Mais contida" : activeProject.creativity > 70 ? "Mais solta" : "Equilibrada"}
-                  </span>
-                </span>
-                <input
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={activeProject.creativity}
-                  onChange={(event) => updateProject(activeProject.id, { creativity: Number(event.target.value) })}
-                  aria-label="Nível de criatividade da Lia"
-                  className="w-full accent-primary"
-                />
-                <span className="block text-xs text-muted-foreground">Ajusta o quanto a Lia explora ideias inesperadas.</span>
-              </label>
-
-              <div className="space-y-2">
-                <label htmlFor="daily-word-goal" className="flex items-center gap-2 text-sm font-medium">
-                  <Target className="h-4 w-4 text-primary" /> Meta diária de palavras
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="daily-word-goal"
-                    type="number"
-                    min="1"
-                    max="100000"
-                    value={activeProject.dailyWordGoal}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      if (Number.isFinite(value) && value > 0 && value <= 100000) {
-                        updateProject(activeProject.id, { dailyWordGoal: Math.round(value) });
-                      }
-                    }}
-                    className="w-28 rounded-lg border border-border bg-background px-3 py-2 text-sm"
-                  />
-                  <span className="text-xs text-muted-foreground">palavras enviadas hoje: {wordsToday.toLocaleString("pt-BR")}</span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-label="Progresso da meta de palavras"
-                  aria-valuemin={0}
-                  aria-valuemax={activeProject.dailyWordGoal}
-                  aria-valuenow={Math.min(wordsToday, activeProject.dailyWordGoal)}
-                  className="h-2 overflow-hidden rounded-full bg-muted"
-                >
-                  <div
-                    className="h-full rounded-full bg-primary transition-all"
-                    style={{ width: `${Math.min(100, (wordsToday / activeProject.dailyWordGoal) * 100)}%` }}
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">Conta as palavras que você envia nesta conversa hoje.</p>
-              </div>
-            </div>
-          </details>
-
-          <details className="mb-3 rounded-xl border border-border bg-card/70">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
-              <History className="h-4 w-4 text-primary" />
-              Versões geradas
-              <span className="ml-auto text-xs font-normal text-muted-foreground">{activeProject.versions.length}</span>
-            </summary>
-            <div className="max-h-64 space-y-2 overflow-y-auto border-t border-border p-3">
-              {activeProject.versions.length === 0 ? (
-                <p className="px-2 py-3 text-sm text-muted-foreground">As respostas concluídas ficam guardadas aqui para você restaurar depois.</p>
-              ) : (
-                activeProject.versions.map((version, index) => (
-                  <div key={version.id} className="flex items-center gap-2 rounded-lg border border-border p-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{version.prompt}</p>
-                      <p className="text-xs text-muted-foreground">
-                        Versão {activeProject.versions.length - index} · {new Date(version.createdAt).toLocaleString("pt-BR")}
+                  <details className="mb-2 rounded-xl border border-border bg-card/70">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+                      <BookOpen className="h-4 w-4 text-primary" />
+                      Memória do projeto
+                      <span className="ml-auto text-xs font-normal text-muted-foreground">
+                        personagens, universo e continuidade
+                      </span>
+                    </summary>
+                    <div className="grid gap-3 border-t border-border p-4 sm:grid-cols-2">
+                      <MemoryField
+                        label="Estilo e voz (narração e falas)"
+                        value={activeProject.memory.style}
+                        onChange={(value) => setMemory("style", value)}
+                      />
+                      <MemoryField
+                        label="Sinopse e objetivo"
+                        value={activeProject.memory.synopsis}
+                        onChange={(value) => setMemory("synopsis", value)}
+                      />
+                      <MemoryField
+                        label="Universo e regras"
+                        value={activeProject.memory.world}
+                        onChange={(value) => setMemory("world", value)}
+                      />
+                      <MemoryField
+                        label="Personagens"
+                        value={activeProject.memory.characters}
+                        onChange={(value) => setMemory("characters", value)}
+                      />
+                      <MemoryField
+                        label="Continuidade e fatos estabelecidos"
+                        value={activeProject.memory.continuity}
+                        onChange={(value) => setMemory("continuity", value)}
+                      />
+                      <MemoryField
+                        label="Resumo da história até agora"
+                        value={activeProject.memory.summary}
+                        onChange={(value) => setMemory("summary", value)}
+                      />
+                      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                        <button
+                          type="button"
+                          disabled={busy || memoryBusy}
+                          onClick={() => void updateMemoryFromChat()}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted disabled:opacity-50"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          {memoryBusy ? "Lia atualizando…" : "Atualizar com a conversa"}
+                        </button>
+                        {memoryUndo && memoryUndo.projectId === activeProject.id && (
+                          <button
+                            type="button"
+                            onClick={undoMemoryUpdate}
+                            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" /> Desfazer
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground sm:col-span-2">
+                        Em "Estilo e voz", descreva como narrar e como os personagens falam (por
+                        exemplo: terceira pessoa, falas informais com gírias, tom sombrio). A Lia
+                        recebe estas notas em cada conversa deste projeto, e o botão acima atualiza
+                        tudo a partir da conversa.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => restoreVersion(version)}
-                      className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-accent"
-                    >
-                      Restaurar
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </details>
+                  </details>
+
+                  <details className="mb-2 rounded-xl border border-border bg-card/70">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+                      <SlidersHorizontal className="h-4 w-4 text-primary" />
+                      Meta e criatividade
+                    </summary>
+                    <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
+                      <label className="space-y-2 text-sm">
+                        <span className="flex items-center justify-between gap-2 font-medium">
+                          Criatividade
+                          <span className="text-xs font-normal text-muted-foreground">
+                            {activeProject.creativity < 35
+                              ? "Mais contida"
+                              : activeProject.creativity > 70
+                                ? "Mais solta"
+                                : "Equilibrada"}
+                          </span>
+                        </span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={activeProject.creativity}
+                          onChange={(event) =>
+                            updateProject(activeProject.id, {
+                              creativity: Number(event.target.value),
+                            })
+                          }
+                          aria-label="Nível de criatividade da Lia"
+                          className="w-full accent-primary"
+                        />
+                        <span className="block text-xs text-muted-foreground">
+                          Ajusta o quanto a Lia explora ideias inesperadas.
+                        </span>
+                      </label>
+
+                      <div className="space-y-2">
+                        <label
+                          htmlFor="daily-word-goal"
+                          className="flex items-center gap-2 text-sm font-medium"
+                        >
+                          <Target className="h-4 w-4 text-primary" /> Meta diária de palavras
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            id="daily-word-goal"
+                            type="number"
+                            min="1"
+                            max="100000"
+                            value={activeProject.dailyWordGoal}
+                            onChange={(event) => {
+                              const value = Number(event.target.value);
+                              if (Number.isFinite(value) && value > 0 && value <= 100000) {
+                                updateProject(activeProject.id, {
+                                  dailyWordGoal: Math.round(value),
+                                });
+                              }
+                            }}
+                            className="w-28 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                          />
+                          <span className="text-xs text-muted-foreground">
+                            palavras enviadas hoje: {wordsToday.toLocaleString("pt-BR")}
+                          </span>
+                        </div>
+                        <div
+                          role="progressbar"
+                          aria-label="Progresso da meta de palavras"
+                          aria-valuemin={0}
+                          aria-valuemax={activeProject.dailyWordGoal}
+                          aria-valuenow={Math.min(wordsToday, activeProject.dailyWordGoal)}
+                          className="h-2 overflow-hidden rounded-full bg-muted"
+                        >
+                          <div
+                            className="h-full rounded-full bg-primary transition-all"
+                            style={{
+                              width: `${Math.min(100, (wordsToday / activeProject.dailyWordGoal) * 100)}%`,
+                            }}
+                          />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Conta as palavras que você envia nesta conversa hoje.
+                        </p>
+                      </div>
+                    </div>
+                  </details>
+
+                  <details className="mb-3 rounded-xl border border-border bg-card/70">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
+                      <History className="h-4 w-4 text-primary" />
+                      Versões geradas
+                      <span className="ml-auto text-xs font-normal text-muted-foreground">
+                        {activeProject.versions.length}
+                      </span>
+                    </summary>
+                    <div className="max-h-64 space-y-2 overflow-y-auto border-t border-border p-3">
+                      {activeProject.versions.length === 0 ? (
+                        <p className="px-2 py-3 text-sm text-muted-foreground">
+                          As respostas concluídas ficam guardadas aqui para você restaurar depois.
+                        </p>
+                      ) : (
+                        activeProject.versions.map((version, index) => (
+                          <div
+                            key={version.id}
+                            className="flex items-center gap-2 rounded-lg border border-border p-2"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium">{version.prompt}</p>
+                              <p className="text-xs text-muted-foreground">
+                                Versão {activeProject.versions.length - index} ·{" "}
+                                {new Date(version.createdAt).toLocaleString("pt-BR")}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => restoreVersion(version)}
+                              className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-accent"
+                            >
+                              Restaurar
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </details>
                 </section>
               </div>
             </SheetContent>

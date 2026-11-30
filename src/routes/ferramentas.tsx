@@ -125,11 +125,12 @@ function Ferramentas() {
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        setOut(
+        const message =
           error instanceof LetriaClientError
             ? error.message
-            : "A conexão foi interrompida. Tente gerar o resultado novamente.",
-        );
+            : "A conexão foi interrompida. Tente gerar o resultado novamente.";
+        const partial = error instanceof LetriaClientError ? error.partial.trim() : "";
+        setOut(partial ? `${partial}\n\n${message}` : message);
       }
     } finally {
       setBusy(false);
