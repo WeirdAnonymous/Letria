@@ -26,6 +26,8 @@ export type ProjectMemory = {
   world: string;
   characters: string;
   continuity: string;
+  /** Resumo progressivo do que já aconteceu na conversa (camada de memória de longo prazo). */
+  summary: string;
 };
 
 export type TextVersion = {
@@ -53,6 +55,8 @@ export type WritingProject = {
   dailyWordGoal: number;
   dailyWordProgress: DailyWordProgress;
   versions: TextVersion[];
+  /** Id da última mensagem já incorporada à memória pela Lia. */
+  memoryCursor?: string;
 };
 
 export type SavedDraft = {
@@ -97,6 +101,7 @@ export const EMPTY_MEMORY: ProjectMemory = {
   world: "",
   characters: "",
   continuity: "",
+  summary: "",
 };
 
 const MEMORY_FIELDS = [
@@ -105,6 +110,7 @@ const MEMORY_FIELDS = [
   "world",
   "characters",
   "continuity",
+  "summary",
 ] as const;
 
 function makeId(): string {
@@ -223,6 +229,7 @@ function normalizeMemory(value: unknown): ProjectMemory {
     world: isString(value.world) ? value.world : "",
     characters: isString(value.characters) ? value.characters : "",
     continuity: isString(value.continuity) ? value.continuity : "",
+    summary: isString(value.summary) ? value.summary : "",
   };
 }
 
@@ -333,6 +340,8 @@ function normalizeProjects(values: unknown[]): WritingProject[] {
         messages,
 
         memory: normalizeMemory(value.memory),
+
+        ...(isString(value.memoryCursor) ? { memoryCursor: value.memoryCursor } : {}),
 
         pinned: value.pinned === true,
 

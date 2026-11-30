@@ -36,13 +36,13 @@ export const TOOLS = {
   escrever: {
     label: "Escrever por mim",
     hint: "Produz um texto a partir de uma descrição",
-    prompt: "Escreva um texto completo a partir da descrição do usuário. Respeite o gênero, o objetivo, o público, o tom e a extensão solicitados. Se for uma cena literária, desenvolva a cena com começo, desenvolvimento e conclusão adequados ao contexto.",
+    prompt: "Escreva um texto completo a partir da descrição do usuário. Respeite o gênero, o objetivo, o público, o tom e a extensão solicitados. Se for uma cena literária, desenvolva a cena com começo, desenvolvimento e conclusão adequados ao contexto. Não faça perguntas e não peça confirmação: entregue o resultado completo de uma vez.",
   },
 
   melhorar: {
     label: "Melhorar meu texto",
     hint: "Aprimora o conteúdo existente",
-    prompt: "Melhore o texto preservando sua intenção, identidade e voz original. Aprimore clareza, fluidez, coesão, construção de frases e escolha de palavras. Não altere fatos, informações ou acontecimentos. Devolva somente o texto melhorado.",
+    prompt: "Melhore o texto preservando sua intenção, identidade e voz original. Aprimore clareza, fluidez, coesão, construção de frases e escolha de palavras. Não altere fatos, informações ou acontecimentos. Devolva somente o texto melhorado. Não faça perguntas e não peça confirmação: entregue o resultado completo de uma vez.",
   },
 
   gramatica: {
@@ -78,13 +78,13 @@ export const TOOLS = {
   ideias: {
     label: "Gerar ideias",
     hint: "Temas e abordagens",
-    prompt: "Sugira de 6 a 10 ideias criativas, variadas e relevantes para o conteúdo ou objetivo apresentado. Evite repetições e propostas genéricas. Apresente cada ideia em um tópico, com uma breve explicação quando útil.",
+    prompt: "Sugira de 6 a 10 ideias criativas, variadas e relevantes para o conteúdo ou objetivo apresentado. Evite repetições e propostas genéricas. Apresente cada ideia em um tópico, com uma breve explicação quando útil. Responda só com a lista, sem conversa nem perguntas.",
   },
 
   titulos: {
     label: "Criar títulos",
     hint: "Títulos para o conteúdo",
-    prompt: "Sugira 8 títulos variados, originais e marcantes para o conteúdo. Explore diferentes abordagens, tons e estilos. Evite títulos genéricos ou excessivamente semelhantes.",
+    prompt: "Sugira exatamente 8 títulos variados, originais e marcantes para o conteúdo. Explore diferentes abordagens, tons e estilos. Evite títulos genéricos ou excessivamente semelhantes. Responda só com a lista numerada de títulos, sem introdução nem fechamento.",
   },
 
   palavras: {
@@ -114,7 +114,7 @@ export const TOOLS = {
   continuar: {
     label: "Continuar escrita",
     hint: "Segue a partir do texto",
-    prompt: "Continue o texto exatamente a partir de onde parou. Mantenha o estilo, a voz, o tom, o ponto de vista, o tempo verbal e a coerência narrativa. Não repita desnecessariamente o trecho anterior nem contradiga acontecimentos estabelecidos. Devolva somente a continuação.",
+    prompt: "Continue o texto exatamente a partir de onde parou. Mantenha o estilo, a voz, o tom, o ponto de vista, o tempo verbal e a coerência narrativa. Não repita desnecessariamente o trecho anterior nem contradiga acontecimentos estabelecidos. Devolva somente a continuação. Não faça perguntas e não peça confirmação: entregue o resultado completo de uma vez.",
   },
 
   memoria: {
@@ -122,7 +122,7 @@ export const TOOLS = {
     hint: "Uso interno do assistente",
     hidden: true,
 
-    prompt: `Atualize a memória do projeto utilizando a memória atual e a conversa recente fornecidas como dados de referência.
+    prompt: `Atualize a memória do projeto utilizando a memória atual e as novas mensagens da conversa fornecidas como dados de referência.
 
 OBJETIVO:
 Incorporar somente informações novas que tenham sido efetivamente estabelecidas pelo autor.
@@ -142,15 +142,20 @@ REGRAS:
 FORMATO:
 Responda SOMENTE com um objeto JSON válido, sem Markdown, comentários ou texto adicional.
 
-O objeto deve conter exatamente estas cinco chaves, todas com valores de texto:
+O objeto deve conter exatamente estas seis chaves, todas com valores de texto:
 
 {
   "style": "Estilo e voz do projeto",
   "synopsis": "Sinopse e premissa",
   "world": "Universo e regras do mundo",
   "characters": "Personagens e relações",
-  "continuity": "Acontecimentos e fatos estabelecidos"
+  "continuity": "Acontecimentos e fatos estabelecidos",
+  "summary": "Resumo progressivo da história até agora"
 }
+
+RESUMO PROGRESSIVO ("summary"):
+- Integre os acontecimentos das novas mensagens ao resumo existente, em ordem cronológica.
+- Mantenha o resumo compacto: condense partes antigas em vez de apagá-las.
 
 Se um campo não possuir informações, utilize uma string vazia.`,
   },

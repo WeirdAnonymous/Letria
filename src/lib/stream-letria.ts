@@ -1,36 +1,35 @@
 import { getAccessToken } from "@/lib/supabase";
+import {
+  ERROR_MESSAGES,
+  isLetriaErrorCode,
+  STREAM_ERROR_MARKER,
+  type LetriaErrorCode,
+} from "@/lib/ai/lia-errors";
+import { isAgeConfirmedLocally } from "@/lib/age";
 
-export type LetriaClientErrorCode =
-  | "AI_NOT_CONFIGURED"
-  | "TEXT_TOO_LARGE"
-  | "MODEL_LIMIT"
-  | "MODEL_UNAVAILABLE"
-  | "AI_PROVIDER_ERROR"
-  | "DAILY_LIMIT"
-  | "INVALID_REQUEST"
-  | "ORIGIN_NOT_ALLOWED"
-  | "LOGIN_REQUIRED";
-
-const CLIENT_MESSAGES: Record<LetriaClientErrorCode, string> = {
-  AI_NOT_CONFIGURED: "A configuração da IA precisa ser verificada. Avise a pessoa responsável pelo Letria.",
-  TEXT_TOO_LARGE: "O texto ficou grande demais para o modelo. Reduza o conteúdo e tente novamente.",
-  MODEL_LIMIT: "O provedor atingiu o limite de uso. Tente novamente mais tarde.",
-  MODEL_UNAVAILABLE: "O modelo está fora do ar ou a conexão foi interrompida. Tente novamente em alguns minutos.",
-  AI_PROVIDER_ERROR: "O provedor de IA não aceitou este pedido. Revise o texto ou tente novamente.",
-  DAILY_LIMIT: "Este endereço de rede atingiu o limite diário de pedidos. Tente novamente amanhã.",
-  INVALID_REQUEST: "O pedido está inválido. Revise o texto e tente novamente.",
-  ORIGIN_NOT_ALLOWED: "Este pedido veio de um endereço não autorizado.",
-  LOGIN_REQUIRED: "Entre na sua conta (ícone de pessoa no topo) para conversar com a Lia.",
-};
+export type LetriaClientErrorCode = LetriaErrorCode;
 
 export class LetriaClientError extends Error {
   constructor(
     public readonly code: LetriaClientErrorCode,
-    message = CLIENT_MESSAGES[code],
+    message = ERROR_MESSAGES[code],
+    /** Texto que já tinha chegado quando a resposta foi interrompida. */
+    public readonly partial = "",
   ) {
     super(message);
     this.name = "LetriaClientError";
   }
+}
+
+/** Separa o texto do marcador de erro que o servidor envia no fim de um stream cortado. */
+export function splitStreamError(text: string): { text: string; code: LetriaErrorCode | null } {
+  const index = text.indexOf(STREAM_ERROR_MARKER);
+  if (index < 0) return { text, code: null };
+  const code = text.slice(index + STREAM_ERROR_MARKER.length).trim();
+  return {
+    text: text.slice(0, index),
+    code: isLetriaErrorCode(code) ? code : "STREAM_INTERRUPTED",
+  };
 }
 
 export async function streamLetria(
@@ -46,50 +45,56 @@ export async function streamLetria(
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(isAgeConfirmedLocally() ? { "X-Letria-Age-Confirmed": "1" } : {}),
       },
       body: JSON.stringify(body),
       ...(signal ? { signal } : {}),
     });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new LetriaClientError("MODEL_UNAVAILABLE");
+    throw new LetriaClientError("CONNECTION_FAILED");
   }
 
   if (!res.ok) {
-    const payload = (await res.json().catch(() => null)) as
-      | { code?: string; message?: string }
-      | null;
-    const knownCodes: LetriaClientErrorCode[] = [
-      "AI_NOT_CONFIGURED",
-      "TEXT_TOO_LARGE",
-      "MODEL_LIMIT",
-      "MODEL_UNAVAILABLE",
-      "AI_PROVIDER_ERROR",
-      "DAILY_LIMIT",
-      "INVALID_REQUEST",
-      "ORIGIN_NOT_ALLOWED",
-      "LOGIN_REQUIRED",
-    ];
-    const code =
-      payload?.code && knownCodes.includes(payload.code as LetriaClientErrorCode)
-        ? (payload.code as LetriaClientErrorCode)
-        : "MODEL_UNAVAILABLE";
+    const payload = (await res.json().catch(() => null)) as {
+      code?: string;
+      message?: string;
+    } | null;
+    const code = isLetriaErrorCode(payload?.code) ? payload.code : "MODEL_UNAVAILABLE";
     throw new LetriaClientError(code, payload?.message || undefined);
   }
   if (!res.body) throw new LetriaClientError("MODEL_UNAVAILABLE");
 
   const reader = res.body.getReader();
   const dec = new TextDecoder();
+  // Segura um pedacinho do fim para não repassar um marcador de erro pela metade.
+  const hold = STREAM_ERROR_MARKER.length + 32;
+  let pending = "";
+  let received = "";
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      onChunk(dec.decode(value, { stream: true }));
+      pending += dec.decode(value, { stream: true });
+      if (pending.includes(STREAM_ERROR_MARKER)) continue;
+      if (pending.length > hold) {
+        const out = pending.slice(0, pending.length - hold);
+        pending = pending.slice(out.length);
+        received += out;
+        onChunk(out);
+      }
     }
+    pending += dec.decode();
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new LetriaClientError("MODEL_UNAVAILABLE");
+    throw new LetriaClientError("STREAM_INTERRUPTED", undefined, received + pending);
   } finally {
     reader.releaseLock();
   }
+  const { text, code } = splitStreamError(pending);
+  if (text) {
+    received += text;
+    onChunk(text);
+  }
+  if (code) throw new LetriaClientError(code, undefined, received);
 }
