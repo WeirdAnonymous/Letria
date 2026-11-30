@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MIN_AGE, violatesMinorSafety, LIA_SAFETY } from "@/lib/ai/lia-safety";
 
 describe("triagem de segurança no servidor", () => {
-  it("o limite de idade é 18 anos", () => {
+  it("o limite de idade é 15 anos", () => {
     expect(MIN_AGE).toBe(15);
     expect(LIA_SAFETY).toContain("menores de 15 anos");
     expect(LIA_SAFETY).not.toContain("menores de 14");
