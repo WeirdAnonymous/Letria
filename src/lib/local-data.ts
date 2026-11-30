@@ -16,6 +16,7 @@ export type StoredMessage = {
 };
 
 export type ProjectMemory = {
+  style: string;
   synopsis: string;
   world: string;
   characters: string;
@@ -86,6 +87,7 @@ export type LetriaBackup = {
 };
 
 export const EMPTY_MEMORY: ProjectMemory = {
+  style: "",
   synopsis: "",
   world: "",
   characters: "",
@@ -121,7 +123,7 @@ export function createProject(title = "Nova história", mode: ModeId = "assisten
         id: makeId(),
         role: "assistant",
         content:
-          "Olá! Seja muito bem-vindo ao Letria! Que bom ter você por aqui. Já tem alguma ideia em mente ou gostaria de descobrir o que podemos criar juntos?",
+          "Olá! Boas-vindas ao Letria! Que bom ter você por aqui. Já tem alguma ideia em mente ou quer descobrir o que podemos criar juntos?",
       },
     ],
     memory: { ...EMPTY_MEMORY },
@@ -194,6 +196,7 @@ function normalizeProjects(values: unknown[]): WritingProject[] {
         mode,
         messages,
         memory: {
+          style: typeof memory.style === "string" ? memory.style : "",
           synopsis: typeof memory.synopsis === "string" ? memory.synopsis : "",
           world: typeof memory.world === "string" ? memory.world : "",
           characters: typeof memory.characters === "string" ? memory.characters : "",

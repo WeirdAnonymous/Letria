@@ -23,6 +23,7 @@ export const TOOLS = {
   traduzir: { label: "Traduzir", hint: "Considera contexto e intenção", prompt: "Traduza o texto para o idioma indicado nas instruções (inglês, se nada for dito), considerando contexto e intenção." },
   repeticoes: { label: "Detectar repetições", hint: "Identifica redundâncias", prompt: "Aponte repetições e redundâncias do texto e sugira alternativas para cada uma." },
   continuar: { label: "Continuar escrita", hint: "Segue a partir do texto", prompt: "Continue o texto a partir de onde parou, mantendo estilo, tom e coerência. Devolva só a continuação." },
+  memoria: { label: "Atualizar memória do projeto", hint: "Uso interno do assistente", hidden: true, prompt: "Você receberá a memória atual de um projeto de escrita e a conversa recente. Atualize a memória incorporando apenas os fatos novos que a conversa estabeleceu (personagens, relações, acontecimentos, regras do mundo, estilo), mantendo tudo o que já existe e sem inventar nada. Escreva de forma objetiva, em tópicos curtos dentro de cada campo. Responda SOMENTE com um objeto JSON válido, sem Markdown nem comentários, com exatamente estas chaves de texto: style, synopsis, world, characters, continuity." },
   publico: { label: "Adaptar público", hint: "Ajusta ao leitor", prompt: "Adapte a linguagem do texto ao público indicado nas instruções." },
 } as const;
 export type ToolId = keyof typeof TOOLS;
