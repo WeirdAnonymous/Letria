@@ -94,3 +94,7 @@ Como funciona: os dados continuam salvos no navegador e uma cópia é enviada à
 - **Login com Google:** ative o provedor Google no Supabase (Authentication → Sign In / Providers → Google) com um Client ID e Secret criados no Google Cloud. A URI de retorno a cadastrar no Google é `https://SEU-PROJETO.supabase.co/auth/v1/callback`.
 - **Recuperar senha e retorno do login:** no Supabase, em Authentication → URL Configuration, coloque o endereço do site em *Site URL* e em *Redirect URLs*.
 - **Exigir login para usar a Lia:** defina na Vercel `LETRIA_REQUIRE_LOGIN=true` e faça um novo deploy. Com login, o limite diário passa a ser por conta (`LETRIA_DAILY_LIMIT_PER_VISITOR`) em vez de por endereço de rede. Sem a variável, o uso continua livre.
+
+### Conteúdo adulto e proteção
+
+O Letria é voltado a adultos: a Lia aceita ficção adulta entre personagens maiores de 18 anos, e há uma confirmação de maioridade (18+) na primeira visita (declaração guardada só no navegador). As instruções da Lia (`src/lib/letria-ai.server.ts`) têm um limite fixo: nunca escrever conteúdo sexual envolvendo menores de 18 anos nem personagens descritos como crianças ou adolescentes.
