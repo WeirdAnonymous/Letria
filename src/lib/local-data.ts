@@ -1,12 +1,17 @@
+
 import { MODES, type ModeId } from "@/lib/letria-prompts";
 import { markLocalChange } from "@/lib/sync-state";
 
 export const MAX_INPUT_CHARS = 200_000;
 export const DAILY_WORD_GOAL_DEFAULT = 500;
+
 const PROJECTS_KEY = "letria.projects.v1";
 const DRAFTS_KEY = "letria.drafts.v1";
 const TOOL_WORKSPACE_KEY = "letria.tools-workspace.v1";
 const TOOL_VERSIONS_KEY = "letria.tool-versions.v1";
+
+const MAX_PROJECT_VERSIONS = 100;
+const MAX_DAILY_WORDS = 10_000_000;
 
 export type StoredMessage = {
   id: string;
@@ -94,24 +99,89 @@ export const EMPTY_MEMORY: ProjectMemory = {
   continuity: "",
 };
 
-function makeId() {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+const MEMORY_FIELDS = [
+  "style",
+  "synopsis",
+  "world",
+  "characters",
+  "continuity",
+] as const;
+
+function makeId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-export function createId() {
+export function createId(): string {
   return makeId();
 }
 
-export function localDateKey(date = new Date()) {
+export function localDateKey(date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
+
   return `${year}-${month}-${day}`;
 }
 
-export function createProject(title = "Nova história", mode: ModeId = "assistente"): WritingProject {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value),
+  );
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isValidMode(value: unknown): value is ModeId {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(MODES, value)
+  );
+}
+
+function normalizeNumber(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return fallback;
+  }
+
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+function normalizeDate(
+  value: unknown,
+  fallback: string,
+): string {
+  if (
+    typeof value === "string" &&
+    !Number.isNaN(Date.parse(value))
+  ) {
+    return value;
+  }
+
+  return fallback;
+}
+
+export function createProject(
+  title = "Nova história",
+  mode: ModeId = "assistente",
+): WritingProject {
   const now = new Date().toISOString();
+
   return {
     id: makeId(),
     title,
@@ -130,209 +200,349 @@ export function createProject(title = "Nova história", mode: ModeId = "assisten
     pinned: false,
     creativity: 60,
     dailyWordGoal: DAILY_WORD_GOAL_DEFAULT,
-    dailyWordProgress: { date: localDateKey(), words: 0 },
+    dailyWordProgress: {
+      date: localDateKey(),
+      words: 0,
+    },
     versions: [],
   };
 }
 
-function readArray<T>(key: string): T[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
-    return Array.isArray(value) ? (value as T[]) : [];
-  } catch {
-    return [];
+// --------------------------------------------------
+// VALIDAÇÃO E NORMALIZAÇÃO
+// --------------------------------------------------
+
+function normalizeMemory(value: unknown): ProjectMemory {
+  if (!isRecord(value)) {
+    return { ...EMPTY_MEMORY };
   }
+
+  return {
+    style: isString(value.style) ? value.style : "",
+    synopsis: isString(value.synopsis) ? value.synopsis : "",
+    world: isString(value.world) ? value.world : "",
+    characters: isString(value.characters) ? value.characters : "",
+    continuity: isString(value.continuity) ? value.continuity : "",
+  };
 }
 
-export function readProjects(): WritingProject[] {
-  return normalizeProjects(readArray<unknown>(PROJECTS_KEY));
+function isStoredMessage(value: unknown): value is StoredMessage {
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    (value.role === "user" || value.role === "assistant") &&
+    isString(value.content) &&
+    (value.error === undefined || isString(value.error))
+  );
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+function isTextVersion(value: unknown): value is TextVersion {
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    isString(value.createdAt) &&
+    isString(value.prompt) &&
+    isString(value.content)
+  );
+}
+
+function isSavedDraft(value: unknown): value is SavedDraft {
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    isString(value.title) &&
+    isString(value.tool) &&
+    isString(value.text) &&
+    isString(value.instructions) &&
+    isString(value.output) &&
+    isString(value.savedAt)
+  );
+}
+
+function isToolVersion(value: unknown): value is ToolVersion {
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    isString(value.createdAt) &&
+    isString(value.tool) &&
+    isString(value.text) &&
+    isString(value.instructions) &&
+    isString(value.output)
+  );
+}
+
+function isToolWorkspace(value: unknown): value is ToolWorkspace {
+  return (
+    isRecord(value) &&
+    isString(value.tool) &&
+    isString(value.text) &&
+    isString(value.instructions) &&
+    isString(value.output)
+  );
 }
 
 function normalizeProjects(values: unknown[]): WritingProject[] {
   return values.flatMap((value) => {
     if (
       !isRecord(value) ||
-      typeof value.id !== "string" ||
-      typeof value.title !== "string" ||
+      !isString(value.id) ||
+      !isString(value.title) ||
       !Array.isArray(value.messages)
     ) {
       return [];
     }
-    const mode =
-      typeof value.mode === "string" && Object.prototype.hasOwnProperty.call(MODES, value.mode)
-        ? (value.mode as ModeId)
-        : "assistente";
-    const memory = isRecord(value.memory) ? value.memory : {};
-    const progress = isRecord(value.dailyWordProgress) ? value.dailyWordProgress : {};
-    const messages = value.messages.filter(
-      (message): message is StoredMessage =>
-        isRecord(message) &&
-        typeof message.id === "string" &&
-        (message.role === "user" || message.role === "assistant") &&
-        typeof message.content === "string",
-    );
+
+    const now = new Date().toISOString();
+
+    const messages = value.messages.filter(isStoredMessage);
+
     const versions = Array.isArray(value.versions)
-      ? value.versions.filter(
-          (version): version is TextVersion =>
-            isRecord(version) &&
-            typeof version.id === "string" &&
-            typeof version.createdAt === "string" &&
-            typeof version.prompt === "string" &&
-            typeof version.content === "string",
-        )
+      ? value.versions.filter(isTextVersion)
       : [];
+
+    const progress = isRecord(value.dailyWordProgress)
+      ? value.dailyWordProgress
+      : {};
+
+    const creativity = normalizeNumber(
+      value.creativity,
+      60,
+      0,
+      100,
+    );
+
+    const dailyWordGoal = normalizeNumber(
+      value.dailyWordGoal,
+      DAILY_WORD_GOAL_DEFAULT,
+      1,
+      100_000,
+    );
 
     return [
       {
         id: value.id,
         title: value.title,
-        createdAt: typeof value.createdAt === "string" ? value.createdAt : new Date().toISOString(),
-        updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : new Date().toISOString(),
-        mode,
+
+        createdAt: normalizeDate(value.createdAt, now),
+        updatedAt: normalizeDate(value.updatedAt, now),
+
+        mode: isValidMode(value.mode)
+          ? value.mode
+          : "assistente",
+
         messages,
-        memory: {
-          style: typeof memory.style === "string" ? memory.style : "",
-          synopsis: typeof memory.synopsis === "string" ? memory.synopsis : "",
-          world: typeof memory.world === "string" ? memory.world : "",
-          characters: typeof memory.characters === "string" ? memory.characters : "",
-          continuity: typeof memory.continuity === "string" ? memory.continuity : "",
-        },
+
+        memory: normalizeMemory(value.memory),
+
         pinned: value.pinned === true,
-        creativity:
-          typeof value.creativity === "number" && Number.isFinite(value.creativity)
-            ? Math.max(0, Math.min(100, value.creativity))
-            : 60,
-        dailyWordGoal:
-          typeof value.dailyWordGoal === "number" && Number.isFinite(value.dailyWordGoal)
-            ? Math.max(1, Math.min(100_000, Math.round(value.dailyWordGoal)))
-            : DAILY_WORD_GOAL_DEFAULT,
+
+        creativity,
+        dailyWordGoal,
+
         dailyWordProgress: {
-          date: typeof progress.date === "string" ? progress.date : localDateKey(),
-          words: typeof progress.words === "number" && Number.isFinite(progress.words) ? Math.max(0, progress.words) : 0,
+          date: normalizeDate(
+            progress.date,
+            localDateKey(),
+          ),
+          words: normalizeNumber(
+            progress.words,
+            0,
+            0,
+            MAX_DAILY_WORDS,
+          ),
         },
-        versions: versions.slice(0, 100),
+
+        versions: versions.slice(0, MAX_PROJECT_VERSIONS),
       },
     ];
   });
 }
 
-export function writeProjects(projects: WritingProject[]) {
-  if (typeof window === "undefined") return false;
+// --------------------------------------------------
+// ARMAZENAMENTO
+// --------------------------------------------------
+
+function readArray<T>(key: string): T[] {
+  if (typeof window === "undefined") {
+    return [];
+  }
+
   try {
-    const json = JSON.stringify(projects);
-    if (window.localStorage.getItem(PROJECTS_KEY) !== json) {
-      window.localStorage.setItem(PROJECTS_KEY, json);
+    const raw = window.localStorage.getItem(key);
+
+    if (!raw) return [];
+
+    const value: unknown = JSON.parse(raw);
+
+    return Array.isArray(value)
+      ? (value as T[])
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStorage(
+  key: string,
+  value: unknown,
+): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  try {
+    const json = JSON.stringify(value);
+
+    if (typeof json !== "string") {
+      return false;
+    }
+
+    const current = window.localStorage.getItem(key);
+
+    if (current !== json) {
+      window.localStorage.setItem(key, json);
       markLocalChange();
     }
+
     return true;
-  } catch {
+  } catch (error) {
+    console.error(
+      "Letria: erro ao salvar dados locais.",
+      error instanceof Error ? error.name : "unknown",
+    );
+
     return false;
   }
 }
 
-export function readDrafts(): SavedDraft[] {
-  return readArray<SavedDraft>(DRAFTS_KEY);
-}
+// --------------------------------------------------
+// PROJETOS
+// --------------------------------------------------
 
-export function writeDrafts(drafts: SavedDraft[]) {
-  if (typeof window === "undefined") return false;
-  try {
-    const json = JSON.stringify(drafts);
-    if (window.localStorage.getItem(DRAFTS_KEY) !== json) {
-      window.localStorage.setItem(DRAFTS_KEY, json);
-      markLocalChange();
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function readToolVersions(): ToolVersion[] {
-  return readArray<ToolVersion>(TOOL_VERSIONS_KEY).filter(
-    (version) =>
-      typeof version.id === "string" &&
-      typeof version.createdAt === "string" &&
-      typeof version.tool === "string" &&
-      typeof version.text === "string" &&
-      typeof version.instructions === "string" &&
-      typeof version.output === "string",
+export function readProjects(): WritingProject[] {
+  return normalizeProjects(
+    readArray<unknown>(PROJECTS_KEY),
   );
 }
 
-export function writeToolVersions(versions: ToolVersion[]) {
-  if (typeof window === "undefined") return false;
-  try {
-    const json = JSON.stringify(versions);
-    if (window.localStorage.getItem(TOOL_VERSIONS_KEY) !== json) {
-      window.localStorage.setItem(TOOL_VERSIONS_KEY, json);
-      markLocalChange();
-    }
-    return true;
-  } catch {
+export function writeProjects(
+  projects: WritingProject[],
+): boolean {
+  if (!Array.isArray(projects)) {
     return false;
   }
+
+  return writeStorage(PROJECTS_KEY, projects);
 }
 
+// --------------------------------------------------
+// RASCUNHOS
+// --------------------------------------------------
+
+export function readDrafts(): SavedDraft[] {
+  return readArray<unknown>(DRAFTS_KEY).filter(isSavedDraft);
+}
+
+export function writeDrafts(
+  drafts: SavedDraft[],
+): boolean {
+  if (!Array.isArray(drafts) || !drafts.every(isSavedDraft)) {
+    return false;
+  }
+
+  return writeStorage(DRAFTS_KEY, drafts);
+}
+
+// --------------------------------------------------
+// VERSÕES DAS FERRAMENTAS
+// --------------------------------------------------
+
+export function readToolVersions(): ToolVersion[] {
+  return readArray<unknown>(TOOL_VERSIONS_KEY).filter(
+    isToolVersion,
+  );
+}
+
+export function writeToolVersions(
+  versions: ToolVersion[],
+): boolean {
+  if (
+    !Array.isArray(versions) ||
+    !versions.every(isToolVersion)
+  ) {
+    return false;
+  }
+
+  return writeStorage(TOOL_VERSIONS_KEY, versions);
+}
+
+// --------------------------------------------------
+// ESPAÇO DE TRABALHO
+// --------------------------------------------------
+
 export function readToolWorkspace(): ToolWorkspace | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined") {
+    return null;
+  }
+
   try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(TOOL_WORKSPACE_KEY) ?? "null");
-    if (!value || typeof value !== "object") return null;
-    const workspace = value as Partial<ToolWorkspace>;
-    if (
-      typeof workspace.tool !== "string" ||
-      typeof workspace.text !== "string" ||
-      typeof workspace.instructions !== "string" ||
-      typeof workspace.output !== "string"
-    ) {
-      return null;
-    }
-    return {
-      tool: workspace.tool,
-      text: workspace.text,
-      instructions: workspace.instructions,
-      output: workspace.output,
-    };
+    const raw = window.localStorage.getItem(TOOL_WORKSPACE_KEY);
+
+    if (!raw) return null;
+
+    const value: unknown = JSON.parse(raw);
+
+    return isToolWorkspace(value)
+      ? {
+          tool: value.tool,
+          text: value.text,
+          instructions: value.instructions,
+          output: value.output,
+        }
+      : null;
   } catch {
     return null;
   }
 }
 
-export function writeToolWorkspace(workspace: ToolWorkspace) {
-  if (typeof window === "undefined") return false;
-  try {
-    const json = JSON.stringify(workspace);
-    if (window.localStorage.getItem(TOOL_WORKSPACE_KEY) !== json) {
-      window.localStorage.setItem(TOOL_WORKSPACE_KEY, json);
-      markLocalChange();
-    }
-    return true;
-  } catch {
+export function writeToolWorkspace(
+  workspace: ToolWorkspace,
+): boolean {
+  if (!isToolWorkspace(workspace)) {
     return false;
   }
+
+  return writeStorage(TOOL_WORKSPACE_KEY, workspace);
 }
+
+// --------------------------------------------------
+// BACKUPS
+// --------------------------------------------------
 
 export function createBackupSnapshot(): LetriaBackup {
   return {
     format: "letria-backup",
     version: 1,
     exportedAt: new Date().toISOString(),
+
     projects: readProjects(),
     drafts: readDrafts(),
+
     toolWorkspace: readToolWorkspace(),
     toolVersions: readToolVersions(),
   };
 }
 
-export function parseBackup(text: string): LetriaBackup | null {
+export function parseBackup(
+  text: string,
+): LetriaBackup | null {
   try {
+    if (typeof text !== "string" || !text.trim()) {
+      return null;
+    }
+
     const value: unknown = JSON.parse(text);
+
     if (
       !isRecord(value) ||
       value.format !== "letria-backup" ||
@@ -342,68 +552,117 @@ export function parseBackup(text: string): LetriaBackup | null {
     ) {
       return null;
     }
-    const drafts = value.drafts.filter(
-      (draft): draft is SavedDraft =>
-        isRecord(draft) &&
-        typeof draft.id === "string" &&
-        typeof draft.title === "string" &&
-        typeof draft.tool === "string" &&
-        typeof draft.text === "string" &&
-        typeof draft.instructions === "string" &&
-        typeof draft.output === "string" &&
-        typeof draft.savedAt === "string",
-    );
+
+    // Não descartar silenciosamente projetos inválidos.
+    const projects = normalizeProjects(value.projects);
+
+    if (projects.length !== value.projects.length) {
+      return null;
+    }
+
+    // Não descartar silenciosamente rascunhos inválidos.
+    if (!value.drafts.every(isSavedDraft)) {
+      return null;
+    }
+
+    const drafts = value.drafts;
+
     const rawWorkspace = value.toolWorkspace;
-    const toolWorkspace =
-      isRecord(rawWorkspace) &&
-      typeof rawWorkspace.tool === "string" &&
-      typeof rawWorkspace.text === "string" &&
-      typeof rawWorkspace.instructions === "string" &&
-      typeof rawWorkspace.output === "string"
-        ? {
-            tool: rawWorkspace.tool,
-            text: rawWorkspace.text,
-            instructions: rawWorkspace.instructions,
-            output: rawWorkspace.output,
-          }
-        : null;
-    const toolVersions = Array.isArray(value.toolVersions)
-      ? value.toolVersions.filter(
-          (version): version is ToolVersion =>
-            isRecord(version) &&
-            typeof version.id === "string" &&
-            typeof version.createdAt === "string" &&
-            typeof version.tool === "string" &&
-            typeof version.text === "string" &&
-            typeof version.instructions === "string" &&
-            typeof version.output === "string",
-        )
-      : [];
+
+    let toolWorkspace: ToolWorkspace | null = null;
+
+    if (rawWorkspace !== null && rawWorkspace !== undefined) {
+      if (!isToolWorkspace(rawWorkspace)) {
+        return null;
+      }
+
+      toolWorkspace = {
+        tool: rawWorkspace.tool,
+        text: rawWorkspace.text,
+        instructions: rawWorkspace.instructions,
+        output: rawWorkspace.output,
+      };
+    }
+
+    const rawVersions = value.toolVersions ?? [];
+
+    if (
+      !Array.isArray(rawVersions) ||
+      !rawVersions.every(isToolVersion)
+    ) {
+      return null;
+    }
+
     return {
       format: "letria-backup",
       version: 1,
-      exportedAt: typeof value.exportedAt === "string" ? value.exportedAt : new Date().toISOString(),
-      projects: normalizeProjects(value.projects),
+
+      exportedAt: normalizeDate(
+        value.exportedAt,
+        new Date().toISOString(),
+      ),
+
+      projects,
       drafts,
       toolWorkspace,
-      toolVersions,
+      toolVersions: rawVersions,
     };
   } catch {
     return null;
   }
 }
 
-export function makeSavedDraft(input: Omit<SavedDraft, "id" | "savedAt">): SavedDraft {
-  return { ...input, id: makeId(), savedAt: new Date().toISOString() };
+// --------------------------------------------------
+// CRIAÇÃO DE RASCUNHOS
+// --------------------------------------------------
+
+export function makeSavedDraft(
+  input: Omit<SavedDraft, "id" | "savedAt">,
+): SavedDraft {
+  return {
+    ...input,
+    id: makeId(),
+    savedAt: new Date().toISOString(),
+  };
 }
 
-export function clearLocalLetriaData() {
-  if (typeof window === "undefined") return;
-  for (const key of [PROJECTS_KEY, DRAFTS_KEY, TOOL_WORKSPACE_KEY, TOOL_VERSIONS_KEY]) {
-    try {
-      window.localStorage.removeItem(key);
-    } catch {
-      // ignora
+// --------------------------------------------------
+// LIMPEZA DOS DADOS
+// --------------------------------------------------
+
+export function clearLocalLetriaData(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+
+  const keys = [
+    PROJECTS_KEY,
+    DRAFTS_KEY,
+    TOOL_WORKSPACE_KEY,
+    TOOL_VERSIONS_KEY,
+  ];
+
+  let changed = false;
+
+  try {
+    for (const key of keys) {
+      if (window.localStorage.getItem(key) !== null) {
+        window.localStorage.removeItem(key);
+        changed = true;
+      }
     }
+
+    if (changed) {
+      markLocalChange();
+    }
+
+    return true;
+  } catch (error) {
+    console.error(
+      "Letria: erro ao limpar dados locais.",
+      error instanceof Error ? error.name : "unknown",
+    );
+
+    return false;
   }
 }
