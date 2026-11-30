@@ -9,6 +9,7 @@ import { getUserIdFromRequest, isLoginRequired } from "@/lib/auth.server";
 const modeIds = Object.keys(MODES) as [keyof typeof MODES, ...(keyof typeof MODES)[]];
 const toolIds = Object.keys(TOOLS) as [keyof typeof TOOLS, ...(keyof typeof TOOLS)[]];
 const memorySchema = z.object({
+  style: z.string().max(40000).default(""),
   synopsis: z.string().max(80000),
   world: z.string().max(120000),
   characters: z.string().max(160000),
