@@ -49,7 +49,7 @@ export const ERROR_MESSAGES: Record<LetriaErrorCode, string> = {
   AGE_NOT_CONFIRMED:
     "Escolha seu modo de conteúdo para usar a Lia. Recarregue a página para ver a seleção.",
   SAFETY_BLOCKED:
-    "Esse pedido ultrapassa as regras de segurança do modo selecionado ou envolve conteúdo sexual com personagem menor de 18 anos. Posso adaptar a cena.",
+    "Esse pedido ultrapassa as regras de segurança do modo selecionado ou envolve conteúdo sexual com personagem menor de 15 anos. Posso adaptar a cena.",
   SAVE_FAILED:
     "Não consegui salvar neste aparelho. Exporte um backup e libere espaço no navegador.",
   CANCELLED: "Pedido cancelado.",
@@ -79,3 +79,4 @@ export function isLetriaErrorCode(value: unknown): value is LetriaErrorCode {
 
 /** Marcador enviado no fim do stream quando a resposta é cortada pelo servidor. */
 export const STREAM_ERROR_MARKER = "\u0000LETRIA_ERROR:";
+
