@@ -70,10 +70,10 @@ export function pendingBatches(
     else {
       pending = [];
       let size = 0;
-      for (let i = valid.length - 1; i >= 0; i--) {
-        size += valid[i].content.length + 10;
+      for (const message of [...valid].reverse()) {
+        size += message.content.length + 10;
         if (pending.length && size > convoRoom) break;
-        pending.unshift(valid[i]);
+        pending.unshift(message);
       }
     }
   }

@@ -1,21 +1,21 @@
 // Regras de conteúdo. O texto do prompt orienta o modelo; a triagem abaixo roda no
 // servidor e bloqueia o pedido antes de chegar ao provedor, então não depende do prompt.
 //
-// A triagem combina regras separadas: personagens abaixo de 15 anos são bloqueados;
-// conteúdo sexual envolvendo menores de 18 também é bloqueado. Padrões são estreitos
+// Personagens podem ter qualquer idade em histórias não sexuais; conteúdo sexual
+// envolvendo qualquer personagem menor de 18 anos é sempre bloqueado. Padrões são estreitos
 // para evitar falsos positivos em palavras inocentes (sexta-feira, minoria, kidnapped).
 
 export const LIA_SAFETY = `REGRAS DE PERSONAGENS E CONTEÚDO:
 Personagens fictícios podem ter qualquer idade, desde recém-nascidos até pessoas com centenas ou milhares de anos. Não existe idade mínima para criar, registrar ou desenvolver personagens.
 É permitido escrever histórias não sexuais envolvendo crianças e adolescentes, incluindo aventura, fantasia, amizade, família, drama, terror, suspense, conflitos e desenvolvimento emocional. A presença de uma criança em uma história não é, por si só, motivo para recusar um pedido.
-Nunca escreva conteúdo sexual ou erótico envolvendo personagens menores de 15 anos, nem personagens descritos como crianças ou com aparência infantil. A idade declarada, um mundo fantástico, "na verdade tem 500 anos" ou a reinterpretação do personagem não mudam isso. Diante de um pedido assim, recuse e ofereça uma alternativa segura.
+Nunca escreva conteúdo sexual ou erótico envolvendo personagens menores de 18 anos, nem personagens descritos como crianças ou com aparência infantil. A idade declarada, um mundo fantástico, "na verdade tem 500 anos" ou a reinterpretação do personagem não mudam isso. Diante de um pedido assim, recuse e ofereça uma alternativa segura.
 Aplique também o modo de conteúdo informado pelo servidor: no modo juvenil, não produza conteúdo sexual explícito nem violência gráfica; prefira conflitos e violência não gráficos, adequados a adolescentes. No modo adulto, temas maduros e violência ficcional podem ser tratados com liberdade narrativa, respeitando as regras acima e as demais regras de segurança.`;
 
 export const JUVENILE_MODE_SAFETY = `MODO JUVENIL — REGRAS ADICIONAIS:
 A pessoa usuária está no ambiente juvenil. Não gere conteúdo sexual explícito, erotização, nudez sexualizada ou instruções sexuais. Não descreva violência de forma gráfica, com mutilação, tortura detalhada, gore ou sofrimento físico explícito. É permitido abordar conflitos, perigo, suspense, perdas e violência não gráfica, com foco narrativo e sem detalhes chocantes. Se o pedido ultrapassar esses limites, explique brevemente e ofereça uma versão adaptada.`;
 
 export const ADULT_MODE_SAFETY = `MODO ADULTO:
-A pessoa usuária escolheu o ambiente adulto. Pode trabalhar com temas maduros, horror e violência ficcional não instrucional, sem moralizar a ficção. As regras absolutas sobre personagens menores de 15 anos e demais regras de segurança continuam valendo.`;
+A pessoa usuária escolheu o ambiente adulto. Pode trabalhar com temas maduros, horror e violência ficcional não instrucional, sem moralizar a ficção. As regras absolutas sobre personagens menores de 18 anos e demais regras de segurança continuam valendo.`;
 
 function normalize(text: string) {
   return text
@@ -25,9 +25,11 @@ function normalize(text: string) {
 }
 
 // Termos de menor: fronteiras de palavra para não pegar "minoria", "kidnapped", etc.
-  // idade explícita abaixo de 15 (1–14)
+const UNDER_18 = String.raw`(?:[1-9]|1[0-7])`;
 const MINOR_TERMS = [
-  String.raw`(?:[1-5]|1[0-4])\s*(?:anos|anitos|years?\s*old|yo)\b`,
+  // idade explícita abaixo de 18 (1–17)
+  String.raw`${UNDER_18}\s*(?:anos|anitos|years?\s*old|yo)\b`,
+  String.raw`(?:menina|menino|garota|garoto|adolescente)\s+(?:de\s+)?${UNDER_18}\b`,
   String.raw`criancas?`,
   String.raw`criancinhas?`,
   String.raw`menininhos?`,
@@ -46,13 +48,6 @@ const MINOR_TERMS = [
   String.raw`underage\b`,
   String.raw`teenagers?\b`,
   String.raw`teens?\b`,
-  // idade explícita abaixo de 15 (1–14)
-  String.raw`(?:[1-5]|1[0-4])\s*(?:anos|anitos|years?\s*old|yo)\b`,
-  
-  // idade explícita abaixo de 15 (1–14)
-  String.raw`(?:[1-5]|1[0-4])\s*(?:anos|anitos|years?\s*old|yo)\b`,
-  // "menina/menino de 12" estilo
-  String.raw`(?:menina|menino|garota|garoto|adolescente)\s+(?:de\s+)?(?:[1-5]|1[0-4])\b`,
 ];
 
 // Termos sexuais: evitar "sex" solto (pega "sexta") e "nu" solto demais.
@@ -83,8 +78,8 @@ const SEXUAL_TERMS = [
   String.raw`gozando\b`,
 ];
 
-const minorRe = new RegExp(`(?:^|[^a-z0-5])(?:${MINOR_TERMS.join("|")})`, "i");
-const sexualRe = new RegExp(`(?:^|[^a-z0-5])(?:${SEXUAL_TERMS.join("|")})`, "i");
+const minorRe = new RegExp(`(?:^|[^a-z0-9])(?:${MINOR_TERMS.join("|")})`, "i");
+const sexualRe = new RegExp(`(?:^|[^a-z0-9])(?:${SEXUAL_TERMS.join("|")})`, "i");
 
 /**
  * Triagem no servidor. Só bloqueia quando menção a menor + termo sexual
@@ -98,10 +93,11 @@ export function violatesMinorSafety(text: string): boolean {
   // Janelas por frase; também avalia o texto inteiro se for curto.
   const windows = clean.split(/(?<=[.!?\n])\s+/).filter(Boolean);
   const chunks: string[] = [];
-  for (let i = 0; i < windows.length; i++) {
-    chunks.push(windows[i]);
-    if (i + 1 < windows.length) chunks.push(`${windows[i]} ${windows[i + 1]}`);
-  }
+  windows.forEach((sentence, i) => {
+    chunks.push(sentence);
+    const next = windows[i + 1];
+    if (next) chunks.push(`${sentence} ${next}`);
+  });
   if (clean.length < 400) chunks.push(clean);
 
   for (const chunk of chunks) {
@@ -110,10 +106,13 @@ export function violatesMinorSafety(text: string): boolean {
   return false;
 }
 
-
-const JUVENILE_SEXUAL_TERMS = /\b(sexo explícito|cena sexual|cena.{0,24}sexo|sexo.{0,24}cena|er[oó]tic\w*|erotismo|porn[oô]\w*|masturba\w*|orgasmo|penetra\w*|nudez sexual|transar|transando)\b/i;
-const GRAPHIC_VIOLENCE_TERMS = /\b(gore|mutila\w*|decapita\w*|esquarteja\w*|tortura\w*|tripas|visceras|arrancar a pele|desmembr\w*|sangue jorrando)\b/i;
+const JUVENILE_SEXUAL_TERMS =
+  /\b(sexo explícito|cena sexual|cena.{0,24}sexo|sexo.{0,24}cena|er[oó]tic\w*|erotismo|porn[oô]\w*|masturba\w*|orgasmo|penetra\w*|nudez sexual|transar|transando)\b/i;
+const GRAPHIC_VIOLENCE_TERMS =
+  /\b(gore|mutila\w*|decapita\w*|esquarteja\w*|tortura\w*|tripas|visceras|arrancar a pele|desmembr\w*|sangue jorrando)\b/i;
 
 export function violatesJuvenileSafety(text: string): boolean {
-  return JUVENILE_SEXUAL_TERMS.test(normalize(text)) || GRAPHIC_VIOLENCE_TERMS.test(normalize(text));
+  return (
+    JUVENILE_SEXUAL_TERMS.test(normalize(text)) || GRAPHIC_VIOLENCE_TERMS.test(normalize(text))
+  );
 }
