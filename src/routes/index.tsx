@@ -39,8 +39,11 @@ function Index() {
               <Link to="/assistente" className="rounded-full bg-gradient-primary px-6 py-3 font-medium text-primary-foreground shadow-elegant transition-transform hover:-translate-y-0.5">
                 Começar com a Lia
               </Link>
+              <Link to="/estudio" className="rounded-full border border-border bg-card px-6 py-3 font-medium transition-colors hover:bg-accent">
+                Abrir Estúdio
+              </Link>
               <Link to="/ferramentas" className="rounded-full border border-border bg-card px-6 py-3 font-medium transition-colors hover:bg-accent">
-                Ver ferramentas
+                Ferramentas
               </Link>
             </div>
           </div>

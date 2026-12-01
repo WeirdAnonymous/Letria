@@ -1,0 +1,118 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { BookOpen, Clock3, Globe2, Plus, Save, Sparkles, Trash2, Users } from "lucide-react";
+import { streamLetria, LetriaClientError } from "@/lib/stream-letria";
+import { createId } from "@/lib/local-data";
+
+type Chapter = { id: string; title: string; content: string };
+type Character = { id: string; name: string; age: string; description: string };
+type WorldNote = { id: string; title: string; content: string };
+type TimelineEvent = { id: string; date: string; title: string; description: string };
+type StudioData = { title: string; chapters: Chapter[]; characters: Character[]; world: WorldNote[]; timeline: TimelineEvent[] };
+const STORAGE_KEY = "letria.studio.v1";
+const initialData: StudioData = { title: "Minha primeira obra", chapters: [{ id: "chapter-first", title: "Capítulo 1", content: "" }], characters: [], world: [], timeline: [] };
+type Tab = "manuscript" | "characters" | "world" | "timeline";
+
+export const Route = createFileRoute("/estudio")({
+  head: () => ({ meta: [{ title: "Estúdio de escrita — Letria" }, { name: "description", content: "Escreva e organize sua obra, personagens, universo e cronologia." }] }),
+  component: Studio,
+});
+
+function Studio() {
+  const [data, setData] = useState<StudioData>(initialData);
+  const [activeChapterId, setActiveChapterId] = useState(initialData.chapters[0]!.id);
+  const [tab, setTab] = useState<Tab>("manuscript");
+  const [hydrated, setHydrated] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [review, setReview] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const activeChapter = data.chapters.find((chapter) => chapter.id === activeChapterId) ?? data.chapters[0];
+  const words = useMemo(() => data.chapters.reduce((sum, chapter) => sum + (chapter.content.trim() ? chapter.content.trim().split(/\s+/).length : 0), 0), [data.chapters]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<StudioData>;
+        const next = { ...initialData, ...parsed } as StudioData;
+        if (!Array.isArray(next.chapters) || next.chapters.length === 0) next.chapters = initialData.chapters;
+        setData(next);
+        setActiveChapterId(next.chapters[0]!.id);
+      }
+    } catch { setNotice("Não consegui carregar o rascunho salvo neste navegador."); }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+    catch { setNotice("O armazenamento do navegador está cheio. Exporte ou copie seu texto para evitar perda."); }
+  }, [data, hydrated]);
+
+  function updateChapter(patch: Partial<Chapter>) {
+    if (!activeChapter) return;
+    setData((current) => ({ ...current, chapters: current.chapters.map((chapter) => chapter.id === activeChapter.id ? { ...chapter, ...patch } : chapter) }));
+  }
+
+  function addChapter() {
+    const chapter = { id: createId(), title: `Capítulo ${data.chapters.length + 1}`, content: "" };
+    setData((current) => ({ ...current, chapters: [...current.chapters, chapter] }));
+    setActiveChapterId(chapter.id);
+    setTab("manuscript");
+  }
+
+  function addCharacter() {
+    setData((current) => ({ ...current, characters: [...current.characters, { id: createId(), name: "Novo personagem", age: "18", description: "" }] }));
+  }
+  function addWorldNote() {
+    setData((current) => ({ ...current, world: [...current.world, { id: createId(), title: "Novo elemento do universo", content: "" }] }));
+  }
+  function addEvent() {
+    setData((current) => ({ ...current, timeline: [...current.timeline, { id: createId(), date: "", title: "Novo acontecimento", description: "" }] }));
+  }
+
+  async function reviewChapter() {
+    if (!activeChapter?.content.trim() || reviewing) return;
+    setReview(""); setNotice(""); setReviewing(true);
+    try {
+      await streamLetria({ tool: "revisao_literaria", text: activeChapter.content, instructions: "Faça uma revisão literária profissional, sem reescrever automaticamente o original. Avalie clareza, ritmo, fluidez, repetições, diálogos, coerência e força narrativa. Primeiro apresente observações específicas e depois sugestões práticas. Preserve a voz autoral." }, (chunk) => setReview((current) => current + chunk));
+    } catch (error) { setNotice(error instanceof LetriaClientError ? error.message : "Não foi possível revisar este capítulo agora."); }
+    finally { setReviewing(false); }
+  }
+
+  const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
+    { id: "manuscript", label: "Manuscrito", icon: BookOpen },
+    { id: "characters", label: "Personagens", icon: Users },
+    { id: "world", label: "Universo", icon: Globe2 },
+    { id: "timeline", label: "Cronologia", icon: Clock3 },
+  ];
+
+  return (
+    <main className="mx-auto min-h-[calc(100vh-4rem)] max-w-6xl px-4 py-8">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div><p className="text-sm font-medium text-primary">LETRIA · ESTÚDIO</p><h1 className="mt-1 text-3xl font-semibold tracking-tight">Seu espaço de criação</h1><p className="mt-2 text-sm text-muted-foreground">Escreva a obra e mantenha os elementos importantes organizados.</p></div>
+        <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm"><span className="font-semibold">{words.toLocaleString("pt-BR")}</span><span className="text-muted-foreground"> palavras · {data.chapters.length} capítulos</span></div>
+      </div>
+      <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center">
+        <label className="min-w-0 flex-1"><span className="mb-1 block text-xs font-medium text-muted-foreground">TÍTULO DA OBRA</span><input value={data.title} onChange={(event) => setData((current) => ({ ...current, title: event.target.value }))} className="w-full bg-transparent text-xl font-semibold outline-none" placeholder="Dê um nome à sua história" /></label>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground"><Save className="h-4 w-4"/> Salvamento automático neste aparelho</div>
+      </div>
+      <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Áreas do estúdio">
+        {tabs.map(({ id, label, icon: Icon }) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors ${tab === id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}><Icon className="h-4 w-4"/>{label}</button>)}
+      </div>
+
+      {tab === "manuscript" && <div className="grid gap-4 lg:grid-cols-[230px_1fr]">
+        <aside className="rounded-2xl border border-border bg-card p-3"><div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Capítulos</h2><button onClick={addChapter} aria-label="Adicionar capítulo" className="rounded-lg p-2 hover:bg-muted"><Plus className="h-4 w-4"/></button></div><div className="grid gap-1">{data.chapters.map((chapter, index) => <button key={chapter.id} onClick={() => setActiveChapterId(chapter.id)} className={`rounded-lg px-3 py-2 text-left text-sm ${chapter.id === activeChapter?.id ? "bg-secondary font-medium text-secondary-foreground" : "hover:bg-muted"}`}><span className="mr-2 text-muted-foreground">{index + 1}.</span>{chapter.title || "Sem título"}</button>)}</div></aside>
+        <section className="rounded-2xl border border-border bg-card p-4 sm:p-6"><input value={activeChapter?.title ?? ""} onChange={(event) => updateChapter({ title: event.target.value })} placeholder="Título do capítulo" className="mb-4 w-full border-b border-border bg-transparent pb-3 text-2xl font-semibold outline-none"/><textarea value={activeChapter?.content ?? ""} onChange={(event) => updateChapter({ content: event.target.value })} placeholder="Comece a escrever aqui..." className="min-h-[420px] w-full resize-y bg-transparent text-base leading-8 outline-none"/><div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4"><span className="text-xs text-muted-foreground">{(activeChapter?.content.trim() ? activeChapter.content.trim().split(/\s+/).length : 0).toLocaleString("pt-BR")} palavras neste capítulo</span><button onClick={() => void reviewChapter()} disabled={reviewing || !activeChapter?.content.trim()} className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"><Sparkles className="h-4 w-4"/>{reviewing ? "Analisando..." : "Revisar com a Lia"}</button></div>{review && <div className="mt-5 rounded-xl bg-muted/60 p-4"><h3 className="mb-2 font-semibold">Análise literária da Lia</h3><pre className="whitespace-pre-wrap font-sans text-sm leading-6">{review}</pre></div>}</section>
+      </div>}
+
+      {tab === "characters" && <section className="rounded-2xl border border-border bg-card p-4 sm:p-6"><div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">Personagens</h2><p className="text-sm text-muted-foreground">Registre fichas e características importantes.</p></div><button onClick={addCharacter} className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground"><Plus className="h-4 w-4"/> Adicionar</button></div>{data.characters.length === 0 && <p className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">Suas fichas de personagens aparecerão aqui.</p>}<div className="grid gap-3 md:grid-cols-2">{data.characters.map((character) => <article key={character.id} className="rounded-xl border border-border p-4"><div className="mb-3 flex gap-2"><input aria-label="Nome do personagem" value={character.name} onChange={(event) => setData((current) => ({ ...current, characters: current.characters.map((item) => item.id === character.id ? { ...item, name: event.target.value } : item) }))} className="min-w-0 flex-1 bg-transparent font-semibold outline-none"/><button aria-label="Excluir personagem" onClick={() => setData((current) => ({ ...current, characters: current.characters.filter((item) => item.id !== character.id) }))} className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4"/></button></div><label className="mb-2 block text-xs text-muted-foreground">IDADE DO PERSONAGEM (MÍNIMO 15)</label><input type="number" min="15" value={character.age} onChange={(event) => setData((current) => ({ ...current, characters: current.characters.map((item) => item.id === character.id ? { ...item, age: event.target.value } : item) }))} onBlur={() => { if (Number(character.age) < 15) setData((current) => ({ ...current, characters: current.characters.map((item) => item.id === character.id ? { ...item, age: "15" } : item) })); }} className="mb-3 w-24 rounded-lg border border-border bg-background px-3 py-2 text-sm"/><textarea value={character.description} onChange={(event) => setData((current) => ({ ...current, characters: current.characters.map((item) => item.id === character.id ? { ...item, description: event.target.value } : item) }))} placeholder="Aparência, personalidade, história, relações..." className="min-h-24 w-full resize-y rounded-lg bg-muted/50 p-3 text-sm outline-none"/>{Number(character.age) < 15 && <p className="mt-2 text-xs text-destructive">A idade mínima de personagem configurada no Letria é 15 anos.</p>}</article>)}</div></section>}
+
+      {tab === "world" && <section className="rounded-2xl border border-border bg-card p-4 sm:p-6"><div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">Universo da obra</h2><p className="text-sm text-muted-foreground">Culturas, lugares, espécies, magia, organizações e regras.</p></div><button onClick={addWorldNote} className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground"><Plus className="h-4 w-4"/> Adicionar</button></div>{data.world.length === 0 && <p className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">Adicione os elementos que formam o universo da sua história.</p>}<div className="grid gap-3 md:grid-cols-2">{data.world.map((note) => <article key={note.id} className="rounded-xl border border-border p-4"><div className="mb-3 flex gap-2"><input value={note.title} onChange={(event) => setData((current) => ({ ...current, world: current.world.map((item) => item.id === note.id ? { ...item, title: event.target.value } : item) }))} className="min-w-0 flex-1 bg-transparent font-semibold outline-none"/><button aria-label="Excluir elemento" onClick={() => setData((current) => ({ ...current, world: current.world.filter((item) => item.id !== note.id) }))} className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4"/></button></div><textarea value={note.content} onChange={(event) => setData((current) => ({ ...current, world: current.world.map((item) => item.id === note.id ? { ...item, content: event.target.value } : item) }))} placeholder="Descreva este elemento..." className="min-h-28 w-full resize-y rounded-lg bg-muted/50 p-3 text-sm outline-none"/></article>)}</div></section>}
+
+      {tab === "timeline" && <section className="rounded-2xl border border-border bg-card p-4 sm:p-6"><div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">Cronologia</h2><p className="text-sm text-muted-foreground">Organize acontecimentos e suas consequências.</p></div><button onClick={addEvent} className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground"><Plus className="h-4 w-4"/> Adicionar</button></div>{data.timeline.length === 0 && <p className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">Registre acontecimentos para acompanhar a ordem dos fatos.</p>}<div className="grid gap-3">{data.timeline.map((event) => <article key={event.id} className="grid gap-3 rounded-xl border border-border p-4 md:grid-cols-[150px_1fr_auto]"><input aria-label="Data ou período" value={event.date} onChange={(e) => setData((current) => ({ ...current, timeline: current.timeline.map((item) => item.id === event.id ? { ...item, date: e.target.value } : item) }))} placeholder="Data/período" className="h-10 rounded-lg bg-muted/50 px-3 text-sm outline-none"/><div className="grid gap-2"><input value={event.title} onChange={(e) => setData((current) => ({ ...current, timeline: current.timeline.map((item) => item.id === event.id ? { ...item, title: e.target.value } : item) }))} placeholder="Acontecimento" className="bg-transparent font-semibold outline-none"/><textarea value={event.description} onChange={(e) => setData((current) => ({ ...current, timeline: current.timeline.map((item) => item.id === event.id ? { ...item, description: e.target.value } : item) }))} placeholder="Personagens envolvidos, local e consequências..." className="min-h-16 resize-y rounded-lg bg-muted/50 p-3 text-sm outline-none"/></div><button aria-label="Excluir acontecimento" onClick={() => setData((current) => ({ ...current, timeline: current.timeline.filter((item) => item.id !== event.id) }))} className="text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4"/></button></article>)}</div></section>}
+      {notice && <p role="status" className="mt-4 rounded-xl bg-muted p-3 text-sm text-muted-foreground">{notice}</p>}
+      <p className="mt-5 text-xs text-muted-foreground">Esta primeira versão do Estúdio salva os dados neste navegador. A sincronização com a conta, o backup/exportação e a colaboração serão integrados em uma etapa posterior.</p>
+    </main>
+  );
+}
