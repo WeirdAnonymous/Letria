@@ -98,7 +98,8 @@ export const Route = createFileRoute("/api/letria")({
         const user = await getUserFromRequest(request);
         if (!user && isLoginRequired()) return jsonError("LOGIN_REQUIRED");
         const headerMode = request.headers.get("x-letria-content-mode");
-        const requestedMode = headerMode === "juvenile" || headerMode === "adult" ? headerMode : null;
+        const requestedMode =
+          headerMode === "juvenile" || headerMode === "adult" ? headerMode : null;
         // A escolha salva na conta prevalece sobre o cabeçalho do navegador.
         const contentMode = user?.contentMode ?? requestedMode;
         if (!contentMode) return jsonError("AGE_NOT_CONFIRMED");
@@ -136,8 +137,7 @@ export const Route = createFileRoute("/api/letria")({
           screened = `${data.instructions}\n${data.text}`;
         }
         // Triagem no servidor: não depende do prompt nem do navegador.
-        if (violatesMinorSafety(screened))
-  return jsonError("SAFETY_BLOCKED");
+        if (violatesMinorSafety(screened)) return jsonError("SAFETY_BLOCKED");
         if (contentMode === "juvenile" && violatesJuvenileSafety(screened))
           return jsonError("SAFETY_BLOCKED");
 
@@ -158,10 +158,15 @@ export const Route = createFileRoute("/api/letria")({
         }
 
         try {
-          const stream = await streamLetria(data, request.signal, ({ outputChars }) => {
-            release();
-            void recordOutput(visitor, outputChars);
-          }, contentMode);
+          const stream = await streamLetria(
+            data,
+            request.signal,
+            ({ outputChars }) => {
+              release();
+              void recordOutput(visitor, outputChars);
+            },
+            contentMode,
+          );
           return new Response(stream, {
             headers: {
               "Content-Type": "text/plain; charset=utf-8",
