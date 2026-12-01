@@ -6,8 +6,8 @@ export const DATA_CHANGED_EVENT = "letria:data-changed";
 const SYNC_STATE_KEY = "letria.sync.v1";
 
 export type SyncState = {
-  userId?: string;
-  cloudUpdatedAt?: string;
+  userId?: string | undefined;
+  cloudUpdatedAt?: string | undefined;
   dirty: boolean;
 };
 
@@ -21,9 +21,10 @@ export function readSyncState(): SyncState {
     if (!value || typeof value !== "object") return { dirty: false };
     const record = value as Record<string, unknown>;
     return {
-      userId: typeof record.userId === "string" ? record.userId : undefined,
-      cloudUpdatedAt: typeof record.cloudUpdatedAt === "string" ? record.cloudUpdatedAt : undefined,
-      dirty: record.dirty === true,
+      userId: typeof record["userId"] === "string" ? record["userId"] : undefined,
+      cloudUpdatedAt:
+        typeof record["cloudUpdatedAt"] === "string" ? record["cloudUpdatedAt"] : undefined,
+      dirty: record["dirty"] === true,
     };
   } catch {
     return { dirty: false };

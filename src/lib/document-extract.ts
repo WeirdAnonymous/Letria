@@ -29,15 +29,14 @@ export async function extractDocumentText(file: File) {
       import("pdfjs-dist/build/pdf.worker.mjs?url"),
     ]);
     GlobalWorkerOptions.workerSrc = worker.default;
-    const document = await getDocument({ data: await file.arrayBuffer() }).promise;
+    const loadingTask = getDocument({ data: await file.arrayBuffer() });
+    const document = await loadingTask.promise;
     const pages: string[] = [];
     try {
       for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
         const page = await document.getPage(pageNumber);
         const content = await page.getTextContent();
-        const pageText = content.items
-          .map((item) => ("str" in item ? item.str : ""))
-          .join(" ");
+        const pageText = content.items.map((item) => ("str" in item ? item.str : "")).join(" ");
         pages.push(pageText);
         if (pages.join("\n").length > MAX_INPUT_CHARS) {
           throw new Error(
@@ -46,7 +45,7 @@ export async function extractDocumentText(file: File) {
         }
       }
     } finally {
-      await document.destroy();
+      await loadingTask.destroy();
     }
     text = pages.join("\n\n");
   } else {

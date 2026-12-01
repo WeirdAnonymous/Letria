@@ -1,4 +1,3 @@
-
 import { MODES, type ModeId } from "@/lib/letria-prompts";
 import { markLocalChange } from "@/lib/sync-state";
 
@@ -114,10 +113,7 @@ const MEMORY_FIELDS = [
 ] as const;
 
 function makeId(): string {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
 
@@ -137,11 +133,7 @@ export function localDateKey(date = new Date()): string {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(
-    value &&
-    typeof value === "object" &&
-    !Array.isArray(value),
-  );
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
 function isString(value: unknown): value is string {
@@ -149,18 +141,10 @@ function isString(value: unknown): value is string {
 }
 
 function isValidMode(value: unknown): value is ModeId {
-  return (
-    typeof value === "string" &&
-    Object.prototype.hasOwnProperty.call(MODES, value)
-  );
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(MODES, value);
 }
 
-function normalizeNumber(
-  value: unknown,
-  fallback: number,
-  min: number,
-  max: number,
-): number {
+function normalizeNumber(value: unknown, fallback: number, min: number, max: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return fallback;
   }
@@ -168,14 +152,8 @@ function normalizeNumber(
   return Math.max(min, Math.min(max, Math.round(value)));
 }
 
-function normalizeDate(
-  value: unknown,
-  fallback: string,
-): string {
-  if (
-    typeof value === "string" &&
-    !Number.isNaN(Date.parse(value))
-  ) {
+function normalizeDate(value: unknown, fallback: string): string {
+  if (typeof value === "string" && !Number.isNaN(Date.parse(value))) {
     return value;
   }
 
@@ -224,67 +202,67 @@ function normalizeMemory(value: unknown): ProjectMemory {
   }
 
   return {
-    style: isString(value.style) ? value.style : "",
-    synopsis: isString(value.synopsis) ? value.synopsis : "",
-    world: isString(value.world) ? value.world : "",
-    characters: isString(value.characters) ? value.characters : "",
-    continuity: isString(value.continuity) ? value.continuity : "",
-    summary: isString(value.summary) ? value.summary : "",
+    style: isString(value["style"]) ? value["style"] : "",
+    synopsis: isString(value["synopsis"]) ? value["synopsis"] : "",
+    world: isString(value["world"]) ? value["world"] : "",
+    characters: isString(value["characters"]) ? value["characters"] : "",
+    continuity: isString(value["continuity"]) ? value["continuity"] : "",
+    summary: isString(value["summary"]) ? value["summary"] : "",
   };
 }
 
 function isStoredMessage(value: unknown): value is StoredMessage {
   return (
     isRecord(value) &&
-    isString(value.id) &&
-    (value.role === "user" || value.role === "assistant") &&
-    isString(value.content) &&
-    (value.error === undefined || isString(value.error))
+    isString(value["id"]) &&
+    (value["role"] === "user" || value["role"] === "assistant") &&
+    isString(value["content"]) &&
+    (value["error"] === undefined || isString(value["error"]))
   );
 }
 
 function isTextVersion(value: unknown): value is TextVersion {
   return (
     isRecord(value) &&
-    isString(value.id) &&
-    isString(value.createdAt) &&
-    isString(value.prompt) &&
-    isString(value.content)
+    isString(value["id"]) &&
+    isString(value["createdAt"]) &&
+    isString(value["prompt"]) &&
+    isString(value["content"])
   );
 }
 
 function isSavedDraft(value: unknown): value is SavedDraft {
   return (
     isRecord(value) &&
-    isString(value.id) &&
-    isString(value.title) &&
-    isString(value.tool) &&
-    isString(value.text) &&
-    isString(value.instructions) &&
-    isString(value.output) &&
-    isString(value.savedAt)
+    isString(value["id"]) &&
+    isString(value["title"]) &&
+    isString(value["tool"]) &&
+    isString(value["text"]) &&
+    isString(value["instructions"]) &&
+    isString(value["output"]) &&
+    isString(value["savedAt"])
   );
 }
 
 function isToolVersion(value: unknown): value is ToolVersion {
   return (
     isRecord(value) &&
-    isString(value.id) &&
-    isString(value.createdAt) &&
-    isString(value.tool) &&
-    isString(value.text) &&
-    isString(value.instructions) &&
-    isString(value.output)
+    isString(value["id"]) &&
+    isString(value["createdAt"]) &&
+    isString(value["tool"]) &&
+    isString(value["text"]) &&
+    isString(value["instructions"]) &&
+    isString(value["output"])
   );
 }
 
 function isToolWorkspace(value: unknown): value is ToolWorkspace {
   return (
     isRecord(value) &&
-    isString(value.tool) &&
-    isString(value.text) &&
-    isString(value.instructions) &&
-    isString(value.output)
+    isString(value["tool"]) &&
+    isString(value["text"]) &&
+    isString(value["instructions"]) &&
+    isString(value["output"])
   );
 }
 
@@ -292,34 +270,27 @@ function normalizeProjects(values: unknown[]): WritingProject[] {
   return values.flatMap((value) => {
     if (
       !isRecord(value) ||
-      !isString(value.id) ||
-      !isString(value.title) ||
-      !Array.isArray(value.messages)
+      !isString(value["id"]) ||
+      !isString(value["title"]) ||
+      !Array.isArray(value["messages"])
     ) {
       return [];
     }
 
     const now = new Date().toISOString();
 
-    const messages = value.messages.filter(isStoredMessage);
+    const messages = value["messages"].filter(isStoredMessage);
 
-    const versions = Array.isArray(value.versions)
-      ? value.versions.filter(isTextVersion)
+    const versions = Array.isArray(value["versions"])
+      ? value["versions"].filter(isTextVersion)
       : [];
 
-    const progress = isRecord(value.dailyWordProgress)
-      ? value.dailyWordProgress
-      : {};
+    const progress = isRecord(value["dailyWordProgress"]) ? value["dailyWordProgress"] : {};
 
-    const creativity = normalizeNumber(
-      value.creativity,
-      60,
-      0,
-      100,
-    );
+    const creativity = normalizeNumber(value["creativity"], 60, 0, 100);
 
     const dailyWordGoal = normalizeNumber(
-      value.dailyWordGoal,
+      value["dailyWordGoal"],
       DAILY_WORD_GOAL_DEFAULT,
       1,
       100_000,
@@ -327,38 +298,28 @@ function normalizeProjects(values: unknown[]): WritingProject[] {
 
     return [
       {
-        id: value.id,
-        title: value.title,
+        id: value["id"],
+        title: value["title"],
 
-        createdAt: normalizeDate(value.createdAt, now),
-        updatedAt: normalizeDate(value.updatedAt, now),
+        createdAt: normalizeDate(value["createdAt"], now),
+        updatedAt: normalizeDate(value["updatedAt"], now),
 
-        mode: isValidMode(value.mode)
-          ? value.mode
-          : "assistente",
+        mode: isValidMode(value["mode"]) ? value["mode"] : "assistente",
 
         messages,
 
-        memory: normalizeMemory(value.memory),
+        memory: normalizeMemory(value["memory"]),
 
-        ...(isString(value.memoryCursor) ? { memoryCursor: value.memoryCursor } : {}),
+        ...(isString(value["memoryCursor"]) ? { memoryCursor: value["memoryCursor"] } : {}),
 
-        pinned: value.pinned === true,
+        pinned: value["pinned"] === true,
 
         creativity,
         dailyWordGoal,
 
         dailyWordProgress: {
-          date: normalizeDate(
-            progress.date,
-            localDateKey(),
-          ),
-          words: normalizeNumber(
-            progress.words,
-            0,
-            0,
-            MAX_DAILY_WORDS,
-          ),
+          date: normalizeDate(progress["date"], localDateKey()),
+          words: normalizeNumber(progress["words"], 0, 0, MAX_DAILY_WORDS),
         },
 
         versions: versions.slice(0, MAX_PROJECT_VERSIONS),
@@ -383,18 +344,13 @@ function readArray<T>(key: string): T[] {
 
     const value: unknown = JSON.parse(raw);
 
-    return Array.isArray(value)
-      ? (value as T[])
-      : [];
+    return Array.isArray(value) ? (value as T[]) : [];
   } catch {
     return [];
   }
 }
 
-function writeStorage(
-  key: string,
-  value: unknown,
-): boolean {
+function writeStorage(key: string, value: unknown): boolean {
   if (typeof window === "undefined") {
     return false;
   }
@@ -429,14 +385,10 @@ function writeStorage(
 // --------------------------------------------------
 
 export function readProjects(): WritingProject[] {
-  return normalizeProjects(
-    readArray<unknown>(PROJECTS_KEY),
-  );
+  return normalizeProjects(readArray<unknown>(PROJECTS_KEY));
 }
 
-export function writeProjects(
-  projects: WritingProject[],
-): boolean {
+export function writeProjects(projects: WritingProject[]): boolean {
   if (!Array.isArray(projects)) {
     return false;
   }
@@ -452,9 +404,7 @@ export function readDrafts(): SavedDraft[] {
   return readArray<unknown>(DRAFTS_KEY).filter(isSavedDraft);
 }
 
-export function writeDrafts(
-  drafts: SavedDraft[],
-): boolean {
+export function writeDrafts(drafts: SavedDraft[]): boolean {
   if (!Array.isArray(drafts) || !drafts.every(isSavedDraft)) {
     return false;
   }
@@ -467,18 +417,11 @@ export function writeDrafts(
 // --------------------------------------------------
 
 export function readToolVersions(): ToolVersion[] {
-  return readArray<unknown>(TOOL_VERSIONS_KEY).filter(
-    isToolVersion,
-  );
+  return readArray<unknown>(TOOL_VERSIONS_KEY).filter(isToolVersion);
 }
 
-export function writeToolVersions(
-  versions: ToolVersion[],
-): boolean {
-  if (
-    !Array.isArray(versions) ||
-    !versions.every(isToolVersion)
-  ) {
+export function writeToolVersions(versions: ToolVersion[]): boolean {
+  if (!Array.isArray(versions) || !versions.every(isToolVersion)) {
     return false;
   }
 
@@ -514,9 +457,7 @@ export function readToolWorkspace(): ToolWorkspace | null {
   }
 }
 
-export function writeToolWorkspace(
-  workspace: ToolWorkspace,
-): boolean {
+export function writeToolWorkspace(workspace: ToolWorkspace): boolean {
   if (!isToolWorkspace(workspace)) {
     return false;
   }
@@ -542,9 +483,7 @@ export function createBackupSnapshot(): LetriaBackup {
   };
 }
 
-export function parseBackup(
-  text: string,
-): LetriaBackup | null {
+export function parseBackup(text: string): LetriaBackup | null {
   try {
     if (typeof text !== "string" || !text.trim()) {
       return null;
@@ -554,29 +493,29 @@ export function parseBackup(
 
     if (
       !isRecord(value) ||
-      value.format !== "letria-backup" ||
-      value.version !== 1 ||
-      !Array.isArray(value.projects) ||
-      !Array.isArray(value.drafts)
+      value["format"] !== "letria-backup" ||
+      value["version"] !== 1 ||
+      !Array.isArray(value["projects"]) ||
+      !Array.isArray(value["drafts"])
     ) {
       return null;
     }
 
     // Não descartar silenciosamente projetos inválidos.
-    const projects = normalizeProjects(value.projects);
+    const projects = normalizeProjects(value["projects"]);
 
-    if (projects.length !== value.projects.length) {
+    if (projects.length !== value["projects"].length) {
       return null;
     }
 
     // Não descartar silenciosamente rascunhos inválidos.
-    if (!value.drafts.every(isSavedDraft)) {
+    if (!value["drafts"].every(isSavedDraft)) {
       return null;
     }
 
-    const drafts = value.drafts;
+    const drafts = value["drafts"];
 
-    const rawWorkspace = value.toolWorkspace;
+    const rawWorkspace = value["toolWorkspace"];
 
     let toolWorkspace: ToolWorkspace | null = null;
 
@@ -593,12 +532,9 @@ export function parseBackup(
       };
     }
 
-    const rawVersions = value.toolVersions ?? [];
+    const rawVersions = value["toolVersions"] ?? [];
 
-    if (
-      !Array.isArray(rawVersions) ||
-      !rawVersions.every(isToolVersion)
-    ) {
+    if (!Array.isArray(rawVersions) || !rawVersions.every(isToolVersion)) {
       return null;
     }
 
@@ -606,10 +542,7 @@ export function parseBackup(
       format: "letria-backup",
       version: 1,
 
-      exportedAt: normalizeDate(
-        value.exportedAt,
-        new Date().toISOString(),
-      ),
+      exportedAt: normalizeDate(value["exportedAt"], new Date().toISOString()),
 
       projects,
       drafts,
@@ -625,9 +558,7 @@ export function parseBackup(
 // CRIAÇÃO DE RASCUNHOS
 // --------------------------------------------------
 
-export function makeSavedDraft(
-  input: Omit<SavedDraft, "id" | "savedAt">,
-): SavedDraft {
+export function makeSavedDraft(input: Omit<SavedDraft, "id" | "savedAt">): SavedDraft {
   return {
     ...input,
     id: makeId(),
@@ -644,12 +575,7 @@ export function clearLocalLetriaData(): boolean {
     return false;
   }
 
-  const keys = [
-    PROJECTS_KEY,
-    DRAFTS_KEY,
-    TOOL_WORKSPACE_KEY,
-    TOOL_VERSIONS_KEY,
-  ];
+  const keys = [PROJECTS_KEY, DRAFTS_KEY, TOOL_WORKSPACE_KEY, TOOL_VERSIONS_KEY];
 
   let changed = false;
 

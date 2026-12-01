@@ -117,7 +117,9 @@ function mergeBackups(local: LetriaBackup, cloud: LetriaBackup): LetriaBackup {
   // Um projeto vazio criado automaticamente neste aparelho não deve se misturar
   // com os projetos reais que já estão na nuvem.
   const localProjects =
-    cloud.projects.length > 0 ? local.projects.filter((project) => !isPristineProject(project)) : local.projects;
+    cloud.projects.length > 0
+      ? local.projects.filter((project) => !isPristineProject(project))
+      : local.projects;
   return {
     ...cloud,
     projects: mergeById(localProjects, cloud.projects),
@@ -152,9 +154,16 @@ function reloadOnce() {
 }
 
 function describeError(error: unknown) {
-  const record = (error && typeof error === "object" ? error : {}) as { message?: unknown; code?: unknown };
+  const record = (error && typeof error === "object" ? error : {}) as {
+    message?: unknown;
+    code?: unknown;
+  };
   const message =
-    error instanceof Error ? error.message : typeof record.message === "string" ? record.message : "";
+    error instanceof Error
+      ? error.message
+      : typeof record.message === "string"
+        ? record.message
+        : "";
   const code = typeof record.code === "string" ? record.code : "";
   if (code === "42P01" || code === "PGRST205" || /does not exist|schema cache/i.test(message)) {
     return "A tabela da nuvem ainda não foi criada no Supabase.";
@@ -190,15 +199,28 @@ async function reconcile(userId: string): Promise<ReconcileResult> {
   const sameUser = state.userId === userId;
 
   // Consulta barata primeiro: se nada mudou, não baixa os dados de novo.
-  const head = await supabase.from("letria_data").select("updated_at").eq("user_id", userId).maybeSingle();
+  const head = await supabase
+    .from("letria_data")
+    .select("updated_at")
+    .eq("user_id", userId)
+    .maybeSingle();
   if (head.error) throw head.error;
-  if (head.data && sameUser && !state.dirty && (head.data as { updated_at: string }).updated_at === state.cloudUpdatedAt) {
+  if (
+    head.data &&
+    sameUser &&
+    !state.dirty &&
+    (head.data as { updated_at: string }).updated_at === state.cloudUpdatedAt
+  ) {
     return { reload: forceReload, needsPush: false };
   }
 
   let row: CloudRow | null = null;
   if (head.data) {
-    const full = await supabase.from("letria_data").select("data, updated_at").eq("user_id", userId).maybeSingle();
+    const full = await supabase
+      .from("letria_data")
+      .select("data, updated_at")
+      .eq("user_id", userId)
+      .maybeSingle();
     if (full.error) throw full.error;
     row = full.data as CloudRow | null;
   }
@@ -254,7 +276,8 @@ async function pushCloud(userId: string, attempt = 0): Promise<void> {
       .select("updated_at");
     if (error) throw error;
     if (!data || data.length === 0) {
-      if (attempt >= 2) throw new Error("Os dados mudaram em outro aparelho. Tente sincronizar de novo.");
+      if (attempt >= 2)
+        throw new Error("Os dados mudaram em outro aparelho. Tente sincronizar de novo.");
       const result = await reconcile(userId);
       if (result.reload && reloadOnce()) return;
       return pushCloud(userId, attempt + 1);
@@ -357,7 +380,14 @@ function handleUser(user: User | null) {
   if (!user) {
     stopAuto?.();
     currentUserId = null;
-    setStatus({ ready: true, email: null, state: "signed-out", message: "", lastSavedAt: null, recovery: false });
+    setStatus({
+      ready: true,
+      email: null,
+      state: "signed-out",
+      message: "",
+      lastSavedAt: null,
+      recovery: false,
+    });
     return;
   }
   if (user.id === currentUserId) {
@@ -408,17 +438,21 @@ function translateAuthError(error: unknown) {
   if (/already registered|already been registered/i.test(message)) {
     return "Já existe uma conta com esse e-mail. Tente entrar.";
   }
-  if (/at least \d+ characters/i.test(message)) return "A senha precisa ter pelo menos 6 caracteres.";
+  if (/at least \d+ characters/i.test(message))
+    return "A senha precisa ter pelo menos 6 caracteres.";
   if (/email not confirmed/i.test(message)) return "Esse e-mail ainda não foi confirmado.";
-  if (/rate limit|too many/i.test(message)) return "Muitas tentativas. Espere um pouco e tente de novo.";
+  if (/rate limit|too many/i.test(message))
+    return "Muitas tentativas. Espere um pouco e tente de novo.";
   if (/invalid.*email|unable to validate email/i.test(message)) return "E-mail inválido.";
   if (/provider is not enabled|unsupported provider/i.test(message)) {
     return "O login com Google ainda não está ativado no Supabase.";
   }
-  if (/different from the old password/i.test(message)) return "A nova senha precisa ser diferente da antiga.";
+  if (/different from the old password/i.test(message))
+    return "A nova senha precisa ser diferente da antiga.";
   if (/weak|easy to guess|pwned/i.test(message)) return "Essa senha é fraca demais. Escolha outra.";
   if (/signups? not allowed/i.test(message)) return "Novos cadastros estão desativados no momento.";
-  if (/failed to fetch|network|load failed/i.test(message)) return "Sem conexão. Verifique a internet e tente de novo.";
+  if (/failed to fetch|network|load failed/i.test(message))
+    return "Sem conexão. Verifique a internet e tente de novo.";
   return "Não consegui concluir agora. Tente de novo.";
 }
 
@@ -431,13 +465,16 @@ export async function signInWithPassword(email: string, password: string) {
 
 export async function signUpWithPassword(email: string, password: string) {
   const supabase = getSupabase();
-  if (!supabase) return { error: "Não foi possível criar a conta neste ambiente.", needsConfirmation: false };
+  if (!supabase)
+    return { error: "Não foi possível criar a conta neste ambiente.", needsConfirmation: false };
   const { data, error } = await supabase.auth.signUp({ email, password });
   if (error) return { error: translateAuthError(error), needsConfirmation: false };
   return { error: null, needsConfirmation: !data.session };
 }
 
-export async function signOutFromAccount(options: { force?: boolean } = {}): Promise<"done" | "unsaved"> {
+export async function signOutFromAccount(
+  options: { force?: boolean } = {},
+): Promise<"done" | "unsaved"> {
   const supabase = getSupabase();
   if (!supabase) return "done";
   const userId = currentUserId;
@@ -469,7 +506,9 @@ export async function signInWithGoogle() {
 export async function requestPasswordReset(email: string) {
   const supabase = getSupabase();
   if (!supabase) return "Não foi possível enviar o e-mail neste ambiente.";
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin });
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin,
+  });
   return error ? translateAuthError(error) : null;
 }
 
