@@ -1,7 +1,7 @@
 import { MODES, TOOLS, type ModeId, type ToolId } from "../letria-prompts";
 import type { ProjectMemory } from "../local-data";
 import { LIA_PERSONALITY } from "./lia-personality";
-import { LIA_SAFETY } from "./lia-safety";
+import { ADULT_MODE_SAFETY, JUVENILE_MODE_SAFETY, LIA_SAFETY } from "./lia-safety";
 import { LIA_WRITING_RULES, MODE_RULES } from "./lia-writing-rules";
 import { projectMemoryPrompt } from "./lia-memory";
 import { detectIntent, fitHistory, INTENT_GUIDANCE, type ContextMessage } from "./lia-context";
@@ -33,6 +33,7 @@ ${LIA_SAFETY}`;
 
 export function buildChatPrompt(input: {
   mode: ModeId;
+  contentMode?: "juvenile" | "adult";
   messages: ContextMessage[];
   memory?: Partial<ProjectMemory> | undefined;
 }) {
@@ -43,7 +44,10 @@ export function buildChatPrompt(input: {
     .slice(-4)
     .map((m) => m.content)
     .join("\n");
+  const modeSafety = input.contentMode === "juvenile" ? JUVENILE_MODE_SAFETY : ADULT_MODE_SAFETY;
   const system = `${LIA_BASE}
+
+${modeSafety}
 
 ${MODE_RULES[input.mode]}
 ${MODES[input.mode].hint}
@@ -56,9 +60,12 @@ ${projectMemoryPrompt(input.memory, focus)}`;
   return { system, messages, intent, dropped };
 }
 
-export function buildToolPrompt(input: { tool: ToolId; text: string; instructions: string }) {
+export function buildToolPrompt(input: { tool: ToolId; text: string; instructions: string; contentMode?: "juvenile" | "adult" }) {
   const tool = TOOLS[input.tool];
+  const modeSafety = input.contentMode === "juvenile" ? JUVENILE_MODE_SAFETY : ADULT_MODE_SAFETY;
   const system = `${LIA_TOOL_BASE}
+
+${modeSafety}
 
 Ferramenta: ${tool.label}
 Tarefa: ${tool.prompt}
@@ -81,5 +88,5 @@ Formato da resposta: apenas o produto final da tarefa. Nada de introdução, nad
 export { MODE_RULES } from "./lia-writing-rules";
 export * from "./lia-context";
 export * from "./lia-errors";
-export { violatesMinorSafety, MIN_AGE } from "./lia-safety";
+export { violatesMinorSafety, violatesCharacterAgeMinimum, violatesJuvenileSafety, MIN_CHARACTER_AGE, JUVENILE_MODE_SAFETY, ADULT_MODE_SAFETY } from "./lia-safety";
 export { projectMemoryPrompt, selectRelevant } from "./lia-memory";
