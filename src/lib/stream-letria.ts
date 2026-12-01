@@ -5,7 +5,7 @@ import {
   STREAM_ERROR_MARKER,
   type LetriaErrorCode,
 } from "@/lib/ai/lia-errors";
-import { isAgeConfirmedLocally } from "@/lib/age";
+import { getStoredContentMode } from "@/lib/age";
 
 export type LetriaClientErrorCode = LetriaErrorCode;
 
@@ -45,7 +45,7 @@ export async function streamLetria(
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(isAgeConfirmedLocally() ? { "X-Letria-Age-Confirmed": "1" } : {}),
+        ...(getStoredContentMode() ? { "X-Letria-Content-Mode": getStoredContentMode()! } : {}),
       },
       body: JSON.stringify(body),
       ...(signal ? { signal } : {}),

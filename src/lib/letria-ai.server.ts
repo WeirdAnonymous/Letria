@@ -83,13 +83,16 @@ export async function streamLetria(
   input: LetriaInput,
   clientSignal?: AbortSignal,
   onDone?: (usage: StreamUsage) => void,
+  contentMode: "juvenile" | "adult" = "adult",
 ): Promise<ReadableStream<Uint8Array>> {
   const provider = getProviderConfig();
   if (!provider.apiKey) throw new LetriaAiError("AI_NOT_CONFIGURED");
   const cfg = limits();
 
   const isTool = "tool" in input;
-  const prompt = isTool ? buildToolPrompt(input) : buildChatPrompt(input);
+  const prompt = isTool
+    ? buildToolPrompt({ ...input, contentMode })
+    : buildChatPrompt({ ...input, contentMode });
   const messages = [{ role: "system", content: prompt.system }, ...prompt.messages];
   const inputChars = messages.reduce((sum, m) => sum + m.content.length, 0);
   const body = buildRequestBody(provider.model, messages, {

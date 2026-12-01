@@ -160,6 +160,13 @@ RESUMO PROGRESSIVO ("summary"):
 Se um campo não possuir informações, utilize uma string vazia.`,
   },
 
+  revisao_literaria: {
+    label: "Revisão literária",
+    hint: "Analisa ritmo, voz, coerência e construção narrativa",
+    hidden: true,
+    prompt: "Faça uma análise literária profissional do texto sem reescrevê-lo. Avalie clareza, ritmo, fluidez, repetições, diálogos, ponto de vista, coerência, construção de personagens e força narrativa. Cite exemplos concretos do próprio texto, explique por que cada ponto merece atenção e sugira caminhos de melhoria sem impor mudanças. Preserve a voz autoral. Organize em: pontos fortes, pontos a revisar, sugestões práticas e perguntas narrativas em aberto. Não invente problemas que não estejam no texto.",
+  },
+
   publico: {
     label: "Adaptar público",
     hint: "Ajusta ao leitor",

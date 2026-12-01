@@ -7,14 +7,14 @@ export function isLoginRequired() {
 }
 
 // Confere com o Supabase se o token enviado pelo navegador é de uma conta válida.
-export type RequestUser = { id: string; ageConfirmed: boolean };
+export type ContentMode = "juvenile" | "adult";
+export type RequestUser = { id: string; contentMode: ContentMode | null };
 
 export async function getUserIdFromRequest(request: Request): Promise<string | null> {
   return (await getUserFromRequest(request))?.id ?? null;
 }
 
-// A confirmação de idade de quem tem conta fica em user_metadata.age_confirmed_at,
-// então vale em todos os aparelhos e não some ao limpar o navegador.
+// O modo da conta é lido da tabela letria_profiles, protegida por RLS.
 export async function getUserFromRequest(request: Request): Promise<RequestUser | null> {
   const header = request.headers.get("authorization") ?? "";
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
@@ -27,18 +27,26 @@ export async function getUserFromRequest(request: Request): Promise<RequestUser 
     if (!response.ok) return null;
     const user = (await response.json()) as {
       id?: unknown;
-      user_metadata?: { age_confirmed_at?: unknown };
     };
     if (typeof user.id !== "string") return null;
-    return { id: user.id, ageConfirmed: typeof user.user_metadata?.age_confirmed_at === "string" };
+
+    // A linha de perfil é a fonte autoritativa e não pode ser editada/excluída
+    // pelo usuário depois de criada (RLS da migração letria_profiles).
+    const profileResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/letria_profiles?select=content_mode&user_id=eq.${encodeURIComponent(user.id)}`,
+      {
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (profileResponse.ok) {
+      const profiles = (await profileResponse.json()) as Array<{ content_mode?: unknown }>;
+      const mode = profiles[0]?.content_mode;
+      if (mode === "juvenile" || mode === "adult") return { id: user.id, contentMode: mode };
+    }
+
+    return { id: user.id, contentMode: null };
   } catch {
     return null;
   }
-}
-
-// Por padrão a API exige a confirmação de maioridade (MIN_AGE em lia-safety.ts).
-// LETRIA_REQUIRE_AGE_CONFIRMATION=false desliga.
-export function isAgeConfirmationRequired() {
-  const value = (process.env["LETRIA_REQUIRE_AGE_CONFIRMATION"] ?? "true").trim().toLowerCase();
-  return !(value === "false" || value === "0");
 }
