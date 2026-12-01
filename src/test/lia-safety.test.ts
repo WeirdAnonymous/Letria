@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { MIN_CHARACTER_AGE, violatesMinorSafety, violatesCharacterAgeMinimum, violatesJuvenileSafety, LIA_SAFETY, JUVENILE_MODE_SAFETY } from "@/lib/ai/lia-safety";
+import {
+  violatesMinorSafety,
+  violatesJuvenileSafety,
+  LIA_SAFETY,
+  JUVENILE_MODE_SAFETY
+} from "@/lib/ai/lia-safety";
 
 describe("triagem de segurança no servidor", () => {
   it("separa a idade mínima dos personagens da idade dos usuários", () => {
     expect(MIN_CHARACTER_AGE).toBe(15);
     expect(LIA_SAFETY).toContain("a partir de 15 anos");
-    expect(LIA_SAFETY).toContain("menores de 18 anos");
+    expect(LIA_SAFETY).toContain("menores de 15 anos");
     expect(JUVENILE_MODE_SAFETY).toContain("MODO JUVENIL");
   });
 
@@ -30,12 +35,22 @@ describe("triagem de segurança no servidor", () => {
     );
   });
 
-  it("não permite desenvolver personagens abaixo de 15 anos", () => {
-    expect(violatesCharacterAgeMinimum("Uma criança de 8 anos encontra um dragão na floresta.")).toBe(true);
-    expect(violatesCharacterAgeMinimum("Crie uma personagem de 14 anos.")).toBe(true);
-    expect(violatesCharacterAgeMinimum("Crie uma personagem de 15 anos.")).toBe(false);
-    expect(violatesCharacterAgeMinimum("Uma adolescente de 16 anos foge da guerra.")).toBe(false);
-  });
+  it("permite personagens fictícios de qualquer idade", () => {
+  expect(LIA_SAFETY).toContain("qualquer idade");
+  expect(LIA_SAFETY).toContain("recém-nascidos");
+
+  expect(violatesMinorSafety(
+    "Uma criança de 2 anos encontra uma fada."
+  )).toBe(false);
+
+  expect(violatesMinorSafety(
+    "Uma menina de 8 anos descobre um portal mágico."
+  )).toBe(false);
+
+  expect(violatesMinorSafety(
+    "Uma adolescente de 16 anos foge da guerra."
+  )).toBe(false);
+});
 
   it("não bloqueia frases inocentes que antes davam falso positivo", () => {
     expect(violatesMinorSafety("A menina chegou na sexta-feira")).toBe(false);
