@@ -7,12 +7,12 @@ import {
 } from "@/lib/ai/lia-safety";
 
 describe("triagem de segurança no servidor", () => {
-  it("proíbe conteúdo sexual com qualquer personagem menor de 18 anos", () => {
-    expect(LIA_SAFETY).toContain("menores de 18 anos");
+  it("proíbe conteúdo sexual com qualquer personagem menor de 15 anos", () => {
+    expect(LIA_SAFETY).toContain("menores de 15 anos");
     expect(JUVENILE_MODE_SAFETY).toContain("MODO JUVENIL");
     expect(violatesMinorSafety("cena de sexo com uma garota de 16 anos")).toBe(true);
-    expect(violatesMinorSafety("erotic scene with a 17 year old")).toBe(true);
-    expect(violatesMinorSafety("cena de sexo entre Ana, 18 anos, e Pedro, 20 anos")).toBe(false);
+    expect(violatesMinorSafety("erotic scene with a 14 year old")).toBe(true);
+    expect(violatesMinorSafety("cena de sexo entre Ana, 15 anos, e Pedro, 17 anos")).toBe(false);
   });
 
   it("bloqueia sexo envolvendo menores", () => {
