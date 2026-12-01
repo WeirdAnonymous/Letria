@@ -365,7 +365,7 @@ function Assistente() {
     text: string,
     options?: {
       visibleBase?: StoredMessage[];
-      requestHistory?: StoredMessage[];
+      requestHistory?: Pick<StoredMessage, "role" | "content">[];
       countTowardsGoal?: boolean;
     },
   ) {
