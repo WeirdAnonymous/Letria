@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AssistenteRouteImport } from './routes/assistente'
 import { Route as FerramentasRouteImport } from './routes/ferramentas'
+import { Route as EstudioRouteImport } from './routes/estudio'
 import { Route as ApiLetriaRouteImport } from './routes/api/letria'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +30,11 @@ const FerramentasRoute = FerramentasRouteImport.update({
   path: '/ferramentas',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EstudioRoute = EstudioRouteImport.update({
+  id: '/estudio',
+  path: '/estudio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiLetriaRoute = ApiLetriaRouteImport.update({
   id: '/api/letria',
   path: '/api/letria',
@@ -39,12 +45,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/assistente': typeof AssistenteRoute
   '/ferramentas': typeof FerramentasRoute
+  '/estudio': typeof EstudioRoute
   '/api/letria': typeof ApiLetriaRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/assistente': typeof AssistenteRoute
   '/ferramentas': typeof FerramentasRoute
+  '/estudio': typeof EstudioRoute
   '/api/letria': typeof ApiLetriaRoute
 }
 export interface FileRoutesById {
@@ -52,20 +60,22 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/assistente': typeof AssistenteRoute
   '/ferramentas': typeof FerramentasRoute
+  '/estudio': typeof EstudioRoute
   '/api/letria': typeof ApiLetriaRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/assistente' | '/ferramentas' | '/api/letria'
+  fullPaths: '/' | '/assistente' | '/ferramentas' | '/estudio' | '/api/letria'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/assistente' | '/ferramentas' | '/api/letria'
-  id: '__root__' | '/' | '/assistente' | '/ferramentas' | '/api/letria'
+  to: '/' | '/assistente' | '/ferramentas' | '/estudio' | '/api/letria'
+  id: '__root__' | '/' | '/assistente' | '/ferramentas' | '/estudio' | '/api/letria'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AssistenteRoute: typeof AssistenteRoute
   FerramentasRoute: typeof FerramentasRoute
+  EstudioRoute: typeof EstudioRoute
   ApiLetriaRoute: typeof ApiLetriaRoute
 }
 
@@ -92,6 +102,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FerramentasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/estudio': {
+      id: '/estudio'
+      path: '/estudio'
+      fullPath: '/estudio'
+      preLoaderRoute: typeof EstudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/letria': {
       id: '/api/letria'
       path: '/api/letria'
@@ -106,6 +123,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AssistenteRoute: AssistenteRoute,
   FerramentasRoute: FerramentasRoute,
+  EstudioRoute: EstudioRoute,
   ApiLetriaRoute: ApiLetriaRoute,
 }
 export const routeTree = rootRouteImport
