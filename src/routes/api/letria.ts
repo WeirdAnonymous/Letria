@@ -16,7 +16,6 @@ import {
   ERROR_MESSAGES,
   ERROR_STATUS,
   violatesMinorSafety,
-  violatesCharacterAgeMinimum,
   violatesJuvenileSafety,
   type LetriaErrorCode,
 } from "@/lib/ai";
@@ -137,8 +136,8 @@ export const Route = createFileRoute("/api/letria")({
           screened = `${data.instructions}\n${data.text}`;
         }
         // Triagem no servidor: não depende do prompt nem do navegador.
-        if (violatesCharacterAgeMinimum(screened) || violatesMinorSafety(screened))
-          return jsonError("SAFETY_BLOCKED");
+        if (violatesMinorSafety(screened))
+  return jsonError("SAFETY_BLOCKED");
         if (contentMode === "juvenile" && violatesJuvenileSafety(screened))
           return jsonError("SAFETY_BLOCKED");
 
