@@ -7,4 +7,4 @@
 - Regras de segurança (18+, menores) são aplicadas no servidor (`violatesMinorSafety`, cabeçalho/conta de idade), não só no prompt nem no localStorage.
 - Limite diário fica no Supabase via RPC com service_role (fallback em memória); nunca confiar no primeiro item de x-forwarded-for.
 - Rodar `bun run test` e `bun run build` antes de publicar; cada regra de IA/limite tem teste em `src/test/`.
-- A Lia aceita conteúdo adulto / NSFW entre personagens adultos (18+) quando o usuário pedir; nunca envolvendo menores de 18.
+- A Lia aceita conteúdo adulto / NSFW entre personagens adultos (18+) quando o usuário pedir; nunca envolvendo menores de 15.
