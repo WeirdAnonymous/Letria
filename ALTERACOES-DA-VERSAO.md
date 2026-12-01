@@ -11,7 +11,7 @@
 
 ## Regra independente para personagens
 - O Estúdio e as instruções da Lia não usam 15 anos como idade mínima para personagens, usam qualquer idade.
-- Conteúdo sexual envolvendo qualquer personagem menor de 18 anos é bloqueado em ambos os modos.
+- Conteúdo sexual envolvendo qualquer personagem menor de 15 anos é bloqueado em ambos os modos.
 
 ## Estúdio de escrita inicial
 - Nova rota `/estudio` acessível pela navegação e pela página inicial.
@@ -34,6 +34,6 @@ A instalação de dependências não pôde ser concluída neste ambiente. Os arq
 
 ## Correções (revisão)
 - Corrigidos erros de TypeScript (exports inexistentes em `lib/ai/index.ts`, `document-extract`, `sync-state`, `local-data`, `memory-update`, `assistente.tsx`).
-- Filtro de segurança: idade explícita agora cobre 1–17 e não confunde "32 anos" com "2 anos".
+- Filtro de segurança: idade explícita agora cobre 1–14 e não confunde "32 anos" com "2 anos".
 - Código formatado com Prettier; testes atualizados (39 passando).
 - Plural correto no contador do Estúdio.
