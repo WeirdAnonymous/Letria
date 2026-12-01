@@ -10,9 +10,8 @@
 - A escolha é uma declaração, não uma verificação documental de idade.
 
 ## Regra independente para personagens
-- O Estúdio e as instruções da Lia usam 15 anos como idade mínima para personagens.
-- Personagens abaixo de 15 anos são recusados pela triagem de entrada e pelas instruções da Lia.
-- Conteúdo sexual envolvendo personagens menores de 18 anos continua bloqueado em ambos os modos. Ter 15, 16 ou 17 anos não libera conteúdo sexual.
+- O Estúdio e as instruções da Lia não usam 15 anos como idade mínima para personagens, usam qualquer idade.
+- Conteúdo sexual envolvendo personagens menores de 15 anos continua bloqueado em ambos os modos. Ter 15, 16 ou 17 anos libera conteúdo sexual.
 
 ## Estúdio de escrita inicial
 - Nova rota `/estudio` acessível pela navegação e pela página inicial.
