@@ -34,4 +34,4 @@ Nota: o limite diário fica no Supabase quando SUPABASE_SERVICE_ROLE_KEY está d
 - [x] Filtro de menores com menos falso positivo; triagem só da mensagem atual; pedido bloqueado some do histórico do chat
 - [x] Tokens de saída padrão 16k (chat) / 32k (ferramentas); IP padrão x-real-ip; histórico na nuvem limitado a 5 cópias
 
-- [x] Separação entre idade do usuário (modo juvenil/adulto) e idade mínima de personagens (15+); conteúdo sexual com personagens menores de 18 anos permanece bloqueado nas instruções da Lia.
+- [x] Separação entre idade do usuário (modo juvenil/adulto); conteúdo sexual com personagens menores de 15 anos permanece bloqueado nas instruções da Lia.
