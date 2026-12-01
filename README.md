@@ -138,7 +138,7 @@ O Letria oferece dois ambientes: **modo juvenil** (para usuários menores de 18 
 
 O modo juvenil orienta a Lia a não gerar conteúdo sexual explícito nem violência gráfica. O modo adulto permite trabalhar com temas maduros e violência ficcional, respeitando as regras de segurança da plataforma. A API recebe o modo pelo cabeçalho `X-Letria-Content-Mode`; quando há conta com modo salvo, o valor da conta prevalece sobre o cabeçalho.
 
-**Regra independente para personagens:** o Estúdio aceita personagens de qualquer idade, inclusive crianças e recém-nascidos. Histórias não sexuais envolvendo menores são permitidas. Conteúdo sexual envolvendo personagens menores de 18 anos é proibido nos dois modos.
+**Regra independente para personagens:** o Estúdio aceita personagens de qualquer idade, inclusive crianças e recém-nascidos. Histórias não sexuais envolvendo menores são permitidas. Conteúdo sexual envolvendo personagens menores de 15 anos é proibido nos dois modos.
 
 A escolha atual é uma declaração, não uma verificação documental de idade. A linha de perfil impede que uma conta altere ou apague o modo depois de escolhido, mas não comprova que a pessoa informou a faixa etária verdadeira. Visitantes sem conta dependem do armazenamento local, que pode ser alterado. Para um lançamento público que precise garantir a faixa etária, implemente um serviço de verificação de idade adequado.
 
