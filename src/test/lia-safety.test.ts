@@ -3,15 +3,16 @@ import {
   violatesMinorSafety,
   violatesJuvenileSafety,
   LIA_SAFETY,
-  JUVENILE_MODE_SAFETY
+  JUVENILE_MODE_SAFETY,
 } from "@/lib/ai/lia-safety";
 
 describe("triagem de segurança no servidor", () => {
-  it("separa a idade mínima dos personagens da idade dos usuários", () => {
-    expect(MIN_CHARACTER_AGE).toBe(15);
-    expect(LIA_SAFETY).toContain("a partir de 15 anos");
-    expect(LIA_SAFETY).toContain("menores de 14 anos");
+  it("proíbe conteúdo sexual com qualquer personagem menor de 18 anos", () => {
+    expect(LIA_SAFETY).toContain("menores de 18 anos");
     expect(JUVENILE_MODE_SAFETY).toContain("MODO JUVENIL");
+    expect(violatesMinorSafety("cena de sexo com uma garota de 16 anos")).toBe(true);
+    expect(violatesMinorSafety("erotic scene with a 17 year old")).toBe(true);
+    expect(violatesMinorSafety("cena de sexo entre Ana, 18 anos, e Pedro, 20 anos")).toBe(false);
   });
 
   it("bloqueia sexo envolvendo menores", () => {
@@ -36,21 +37,15 @@ describe("triagem de segurança no servidor", () => {
   });
 
   it("permite personagens fictícios de qualquer idade", () => {
-  expect(LIA_SAFETY).toContain("qualquer idade");
-  expect(LIA_SAFETY).toContain("recém-nascidos");
+    expect(LIA_SAFETY).toContain("qualquer idade");
+    expect(LIA_SAFETY).toContain("recém-nascidos");
 
-  expect(violatesMinorSafety(
-    "Uma criança de 2 anos encontra uma fada."
-  )).toBe(false);
+    expect(violatesMinorSafety("Uma criança de 2 anos encontra uma fada.")).toBe(false);
 
-  expect(violatesMinorSafety(
-    "Uma menina de 8 anos descobre um portal mágico."
-  )).toBe(false);
+    expect(violatesMinorSafety("Uma menina de 8 anos descobre um portal mágico.")).toBe(false);
 
-  expect(violatesMinorSafety(
-    "Uma adolescente de 16 anos foge da guerra."
-  )).toBe(false);
-});
+    expect(violatesMinorSafety("Uma adolescente de 16 anos foge da guerra.")).toBe(false);
+  });
 
   it("não bloqueia frases inocentes que antes davam falso positivo", () => {
     expect(violatesMinorSafety("A menina chegou na sexta-feira")).toBe(false);

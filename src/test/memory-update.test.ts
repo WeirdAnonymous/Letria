@@ -37,7 +37,7 @@ describe("atualização progressiva da memória", () => {
     const list = Array.from({ length: 100 }, (_, i) => m(String(i), "x".repeat(90)));
     const batches = pendingBatches(list, "sumiu", 1000);
     expect(batches).toHaveLength(1);
-    expect(batches[0].at(-1)?.id).toBe("99");
+    expect(batches[0]?.at(-1)?.id).toBe("99");
   });
   it("memória grande não faz o pedido passar do limite", () => {
     const memory = { ...EMPTY_MEMORY, world: "w".repeat(50_000), characters: "c".repeat(50_000) };
