@@ -48,7 +48,7 @@ export const ERROR_MESSAGES: Record<LetriaErrorCode, string> = {
   LOGIN_REQUIRED: "Entre na sua conta (ícone de pessoa no topo) para conversar com a Lia.",
   AGE_NOT_CONFIRMED: "Escolha seu modo de conteúdo para usar a Lia. Recarregue a página para ver a seleção.",
   SAFETY_BLOCKED:
-    "Esse pedido ultrapassa as regras do modo selecionado, envolve personagem abaixo de 15 anos ou conteúdo sexual com personagem menor de 18 anos. Posso adaptar a cena.",
+  "Esse pedido ultrapassa as regras de segurança do modo selecionado ou envolve conteúdo sexual com personagem menor de 15 anos. Posso adaptar a cena.",
   SAVE_FAILED:
     "Não consegui salvar neste aparelho. Exporte um backup e libere espaço no navegador.",
   CANCELLED: "Pedido cancelado.",
