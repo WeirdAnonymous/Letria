@@ -46,6 +46,7 @@ export function SiteHeader() {
         <nav className="flex items-center gap-1">
           <Link to="/assistente" className={link} activeProps={active}>Assistente</Link>
           <Link to="/ferramentas" className={link} activeProps={active}>Ferramentas</Link>
+          <Link to="/estudio" className={link} activeProps={active}>Estúdio</Link>
           <AccountButton />
           <ThemeToggle />
         </nav>

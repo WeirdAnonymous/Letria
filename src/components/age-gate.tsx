@@ -7,66 +7,90 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { getSupabase } from "@/lib/supabase";
+import {
+  getStoredContentMode,
+  rememberContentModeLocally,
+  syncContentModeWithAccount,
+  type ContentMode,
+} from "@/lib/age";
 
-import { isAgeConfirmedLocally, rememberAgeLocally, syncAgeWithAccount } from "@/lib/age";
-import { MIN_AGE } from "@/lib/ai/lia-safety";
-
-// Confirmação de maioridade na primeira visita. O servidor também exige essa confirmação
-// (cabeçalho ou conta) e faz a triagem de conteúdo; isto aqui é a parte visível.
-// A idade mínima vem de MIN_AGE em lia-safety.ts — mude lá e os textos acompanham.
 export function AgeGate() {
   const [open, setOpen] = useState(false);
-  const [denied, setDenied] = useState(false);
+  const [lockedMode, setLockedMode] = useState<ContentMode | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (isAgeConfirmedLocally()) {
-      void syncAgeWithAccount(true);
-      return;
-    }
-    setOpen(true);
-    // Quem já confirmou na conta em outro aparelho não precisa confirmar de novo.
-    void syncAgeWithAccount(false).then((confirmed) => {
-      if (confirmed) {
-        rememberAgeLocally();
+    let active = true;
+    const localMode = getStoredContentMode();
+    if (localMode) setLockedMode(localMode);
+    void syncContentModeWithAccount(null).then((accountMode) => {
+      if (!active) return;
+      const mode = accountMode ?? localMode;
+      if (mode) {
+        rememberContentModeLocally(mode);
+        setLockedMode(mode);
         setOpen(false);
+      } else {
+        setOpen(true);
       }
     });
+    const supabase = getSupabase();
+    const subscription = supabase?.auth.onAuthStateChange(() => {
+      window.setTimeout(() => {
+        void syncContentModeWithAccount(getStoredContentMode()).then((accountMode) => {
+          if (!active) return;
+          if (accountMode) {
+            rememberContentModeLocally(accountMode);
+            setLockedMode(accountMode);
+            setOpen(false);
+          }
+        });
+      }, 0);
+    }).data.subscription;
+    return () => {
+      active = false;
+      subscription?.unsubscribe();
+    };
   }, []);
 
-  function confirmAge() {
-    rememberAgeLocally();
-    void syncAgeWithAccount(true);
+  async function chooseMode(mode: ContentMode) {
+    if (saving || lockedMode) return;
+    setSaving(true);
+    rememberContentModeLocally(mode);
+    setLockedMode(mode);
     setOpen(false);
+    await syncContentModeWithAccount(mode);
+    setSaving(false);
   }
 
   return (
     <Dialog open={open}>
       <DialogContent
-        className="max-w-sm [&>button]:hidden"
+        className="max-w-md [&>button]:hidden"
         onEscapeKeyDown={(event) => event.preventDefault()}
         onPointerDownOutside={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>
-            {denied
-              ? `Conteúdo para maiores de ${MIN_AGE}`
-              : `Você tem ${MIN_AGE} anos ou mais?`}
-          </DialogTitle>
+          <DialogTitle>Como você vai utilizar o Letria?</DialogTitle>
           <DialogDescription>
-            {denied
-              ? `O Letria é só para maiores de ${MIN_AGE} anos. Volte quando completar a idade.`
-              : "O Letria é uma plataforma de escrita para adultos e pode gerar histórias com temas e conteúdo adulto."}
+            Escolha o ambiente adequado à sua faixa etária. Essa escolha fica vinculada ao aparelho e, quando você entra na sua conta, também ao perfil.
           </DialogDescription>
         </DialogHeader>
-        {!denied && (
-          <div className="grid gap-2">
-            <Button onClick={confirmAge}>{`Sim, tenho ${MIN_AGE} anos ou mais`}</Button>
-            <Button variant="ghost" onClick={() => setDenied(true)}>
-              {`Não, tenho menos de ${MIN_AGE}`}
-            </Button>
+        <div className="grid gap-3">
+          <div className="rounded-xl border border-border p-3">
+            <h3 className="font-semibold">Modo juvenil · Menores de 18 anos</h3>
+            <p className="mt-1 text-sm text-muted-foreground">Escrita e criação com proteções adicionais, sem conteúdo sexual explícito e com violência gráfica limitada.</p>
+            <Button className="mt-3 w-full" variant="outline" disabled={saving || Boolean(lockedMode)} onClick={() => void chooseMode("juvenile")}>Tenho menos de 18 anos</Button>
           </div>
-        )}
+          <div className="rounded-xl border border-border p-3">
+            <h3 className="font-semibold">Modo adulto · 18 anos ou mais</h3>
+            <p className="mt-1 text-sm text-muted-foreground">Para escritores adultos que trabalham com temas maduros, respeitando as regras de segurança da plataforma.</p>
+            <Button className="mt-3 w-full" disabled={saving || Boolean(lockedMode)} onClick={() => void chooseMode("adult")}>Tenho 18 anos ou mais</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">A seleção não é uma verificação documental de idade. Não é possível trocar o modo nas configurações comuns; correções de cadastro precisam de um processo próprio.</p>
+        </div>
       </DialogContent>
     </Dialog>
   );
