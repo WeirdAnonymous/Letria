@@ -10,7 +10,7 @@ describe("triagem de segurança no servidor", () => {
   it("separa a idade mínima dos personagens da idade dos usuários", () => {
     expect(MIN_CHARACTER_AGE).toBe(15);
     expect(LIA_SAFETY).toContain("a partir de 15 anos");
-    expect(LIA_SAFETY).toContain("menores de 15 anos");
+    expect(LIA_SAFETY).toContain("menores de 14 anos");
     expect(JUVENILE_MODE_SAFETY).toContain("MODO JUVENIL");
   });
 
