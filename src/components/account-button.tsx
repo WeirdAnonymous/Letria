@@ -62,7 +62,10 @@ function AuthForm() {
       } else {
         const message = await requestPasswordReset(cleanEmail);
         if (message) setError(message);
-        else setInfo("Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha.");
+        else
+          setInfo(
+            "Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha.",
+          );
       }
     } finally {
       setBusy(false);
@@ -81,7 +84,8 @@ function AuthForm() {
     }
   }
 
-  const title = mode === "signin" ? "Entrar" : mode === "signup" ? "Criar conta" : "Recuperar senha";
+  const title =
+    mode === "signin" ? "Entrar" : mode === "signup" ? "Criar conta" : "Recuperar senha";
 
   return (
     <form onSubmit={submit} className="grid gap-4">
@@ -139,7 +143,13 @@ function AuthForm() {
       {info && <p className="text-sm text-muted-foreground">{info}</p>}
 
       <Button type="submit" disabled={busy}>
-        {busy ? "Aguarde…" : mode === "signin" ? "Entrar" : mode === "signup" ? "Criar conta" : "Enviar link"}
+        {busy
+          ? "Aguarde…"
+          : mode === "signin"
+            ? "Entrar"
+            : mode === "signup"
+              ? "Criar conta"
+              : "Enviar link"}
       </Button>
 
       <div className="grid gap-2 text-center">
@@ -155,9 +165,15 @@ function AuthForm() {
         <button
           type="button"
           className="text-sm text-muted-foreground underline-offset-4 hover:underline"
-          onClick={() => switchMode(mode === "signup" ? "signin" : mode === "forgot" ? "signin" : "signup")}
+          onClick={() =>
+            switchMode(mode === "signup" ? "signin" : mode === "forgot" ? "signin" : "signup")
+          }
         >
-          {mode === "signin" ? "Ainda não tenho conta" : mode === "signup" ? "Já tenho conta" : "Voltar para entrar"}
+          {mode === "signin"
+            ? "Ainda não tenho conta"
+            : mode === "signup"
+              ? "Já tenho conta"
+              : "Voltar para entrar"}
         </button>
       </div>
     </form>
@@ -227,11 +243,18 @@ function RecoveryForm() {
 }
 
 function AccountPanel() {
-  const status = useSyncExternalStore(subscribeCloudStatus, getCloudStatus, () => SERVER_CLOUD_STATUS);
+  const status = useSyncExternalStore(
+    subscribeCloudStatus,
+    getCloudStatus,
+    () => SERVER_CLOUD_STATUS,
+  );
   const [busy, setBusy] = useState(false);
 
   const savedAt = status.lastSavedAt
-    ? new Date(status.lastSavedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+    ? new Date(status.lastSavedAt).toLocaleTimeString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
     : "";
   const line =
     status.state === "syncing"
@@ -283,7 +306,11 @@ function AccountPanel() {
         <span>{line}</span>
       </div>
 
-      <Button variant="outline" disabled={busy || status.state === "syncing"} onClick={() => void syncNow()}>
+      <Button
+        variant="outline"
+        disabled={busy || status.state === "syncing"}
+        onClick={() => void syncNow()}
+      >
         <RefreshCw /> Sincronizar agora
       </Button>
       <Button variant="ghost" disabled={busy} onClick={() => void handleSignOut()}>
@@ -294,7 +321,11 @@ function AccountPanel() {
 }
 
 export function AccountButton() {
-  const status = useSyncExternalStore(subscribeCloudStatus, getCloudStatus, () => SERVER_CLOUD_STATUS);
+  const status = useSyncExternalStore(
+    subscribeCloudStatus,
+    getCloudStatus,
+    () => SERVER_CLOUD_STATUS,
+  );
   const [open, setOpen] = useState(false);
 
   useEffect(() => {

@@ -75,21 +75,44 @@ export function AgeGate() {
         <DialogHeader>
           <DialogTitle>Como você vai utilizar o Letria?</DialogTitle>
           <DialogDescription>
-            Escolha o ambiente adequado à sua faixa etária. Essa escolha fica vinculada ao aparelho e, quando você entra na sua conta, também ao perfil.
+            Escolha o ambiente adequado à sua faixa etária. Essa escolha fica vinculada ao aparelho
+            e, quando você entra na sua conta, também ao perfil.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <div className="rounded-xl border border-border p-3">
             <h3 className="font-semibold">Modo juvenil · Menores de 18 anos</h3>
-            <p className="mt-1 text-sm text-muted-foreground">Escrita e criação com proteções adicionais, sem conteúdo sexual explícito e com violência gráfica limitada.</p>
-            <Button className="mt-3 w-full" variant="outline" disabled={saving || Boolean(lockedMode)} onClick={() => void chooseMode("juvenile")}>Tenho menos de 18 anos</Button>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Escrita e criação com proteções adicionais, sem conteúdo sexual explícito e com
+              violência gráfica limitada.
+            </p>
+            <Button
+              className="mt-3 w-full"
+              variant="outline"
+              disabled={saving || Boolean(lockedMode)}
+              onClick={() => void chooseMode("juvenile")}
+            >
+              Tenho menos de 18 anos
+            </Button>
           </div>
           <div className="rounded-xl border border-border p-3">
             <h3 className="font-semibold">Modo adulto · 18 anos ou mais</h3>
-            <p className="mt-1 text-sm text-muted-foreground">Para escritores adultos que trabalham com temas maduros, respeitando as regras de segurança da plataforma.</p>
-            <Button className="mt-3 w-full" disabled={saving || Boolean(lockedMode)} onClick={() => void chooseMode("adult")}>Tenho 18 anos ou mais</Button>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Para escritores adultos que trabalham com temas maduros, respeitando as regras de
+              segurança da plataforma.
+            </p>
+            <Button
+              className="mt-3 w-full"
+              disabled={saving || Boolean(lockedMode)}
+              onClick={() => void chooseMode("adult")}
+            >
+              Tenho 18 anos ou mais
+            </Button>
           </div>
-          <p className="text-xs text-muted-foreground">A seleção não é uma verificação documental de idade. Não é possível trocar o modo nas configurações comuns; correções de cadastro precisam de um processo próprio.</p>
+          <p className="text-xs text-muted-foreground">
+            A seleção não é uma verificação documental de idade. Não é possível trocar o modo nas
+            configurações comuns; correções de cadastro precisam de um processo próprio.
+          </p>
         </div>
       </DialogContent>
     </Dialog>

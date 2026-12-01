@@ -80,7 +80,10 @@ export function Markdown({ content }: { content: string }) {
       }
       if (index < lines.length) index += 1;
       blocks.push(
-        <pre key={`code-${index}`} className="overflow-x-auto rounded-lg bg-background/80 p-3 text-sm">
+        <pre
+          key={`code-${index}`}
+          className="overflow-x-auto rounded-lg bg-background/80 p-3 text-sm"
+        >
           <code data-language={language || undefined}>{codeLines.join("\n")}</code>
         </pre>,
       );
@@ -140,7 +143,10 @@ export function Markdown({ content }: { content: string }) {
         index += 1;
       }
       blocks.push(
-        <blockquote key={`quote-${index}`} className="border-l-2 border-primary/50 pl-3 text-muted-foreground">
+        <blockquote
+          key={`quote-${index}`}
+          className="border-l-2 border-primary/50 pl-3 text-muted-foreground"
+        >
           {quoteLines.map((quoteLine, quoteIndex) => (
             <span key={quoteIndex}>
               {quoteIndex > 0 && <br />}

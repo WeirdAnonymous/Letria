@@ -77,8 +77,7 @@ export function ChatHistorySheet({
       })
       .sort(
         (a, b) =>
-          Number(b.pinned) - Number(a.pinned) ||
-          Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+          Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
       );
   }, [projects, query]);
 
@@ -151,7 +150,9 @@ export function ChatHistorySheet({
                       aria-label="Novo nome da conversa"
                       className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1.5 text-sm"
                     />
-                    <Button type="button" size="sm" onClick={saveRename}>Salvar</Button>
+                    <Button type="button" size="sm" onClick={saveRename}>
+                      Salvar
+                    </Button>
                   </div>
                 ) : (
                   <div className="flex items-start gap-1 p-1">
@@ -221,7 +222,12 @@ export function ChatHistorySheet({
           <Button type="button" variant="outline" onClick={onBackup}>
             <Download /> Baixar backup
           </Button>
-          <Button type="button" variant="outline" onClick={() => importRef.current?.click()} disabled={busy}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => importRef.current?.click()}
+            disabled={busy}
+          >
             <FileUp /> Importar backup
           </Button>
           <input
