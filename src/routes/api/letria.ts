@@ -9,13 +9,15 @@ import {
   getVisitorKey,
   recordOutput,
 } from "@/lib/rate-limit.server";
-import { getUserFromRequest, isAgeConfirmationRequired, isLoginRequired } from "@/lib/auth.server";
+import { getUserFromRequest, isLoginRequired } from "@/lib/auth.server";
 import { limits } from "@/lib/ai/lia-models";
 import {
   CHAT_HISTORY_MAX_MESSAGES,
   ERROR_MESSAGES,
   ERROR_STATUS,
   violatesMinorSafety,
+  violatesCharacterAgeMinimum,
+  violatesJuvenileSafety,
   type LetriaErrorCode,
 } from "@/lib/ai";
 
@@ -96,9 +98,11 @@ export const Route = createFileRoute("/api/letria")({
 
         const user = await getUserFromRequest(request);
         if (!user && isLoginRequired()) return jsonError("LOGIN_REQUIRED");
-        const ageHeader = request.headers.get("x-letria-age-confirmed") === "1";
-        if (isAgeConfirmationRequired() && !ageHeader && !user?.ageConfirmed)
-          return jsonError("AGE_NOT_CONFIRMED");
+        const headerMode = request.headers.get("x-letria-content-mode");
+        const requestedMode = headerMode === "juvenile" || headerMode === "adult" ? headerMode : null;
+        // A escolha salva na conta prevalece sobre o cabeçalho do navegador.
+        const contentMode = user?.contentMode ?? requestedMode;
+        if (!contentMode) return jsonError("AGE_NOT_CONFIRMED");
 
         const raw = await readRequestBody(request, MAX_BODY_BYTES).catch(() => null);
         if (raw === null) return jsonError("TEXT_TOO_LARGE");
@@ -133,7 +137,10 @@ export const Route = createFileRoute("/api/letria")({
           screened = `${data.instructions}\n${data.text}`;
         }
         // Triagem no servidor: não depende do prompt nem do navegador.
-        if (violatesMinorSafety(screened)) return jsonError("SAFETY_BLOCKED");
+        if (violatesCharacterAgeMinimum(screened) || violatesMinorSafety(screened))
+          return jsonError("SAFETY_BLOCKED");
+        if (contentMode === "juvenile" && violatesJuvenileSafety(screened))
+          return jsonError("SAFETY_BLOCKED");
 
         const visitor = user ? `user:${user.id}` : getVisitorKey(request);
         const release = acquireSlot(visitor, limits().maxConcurrent);
@@ -155,7 +162,7 @@ export const Route = createFileRoute("/api/letria")({
           const stream = await streamLetria(data, request.signal, ({ outputChars }) => {
             release();
             void recordOutput(visitor, outputChars);
-          });
+          }, contentMode);
           return new Response(stream, {
             headers: {
               "Content-Type": "text/plain; charset=utf-8",
