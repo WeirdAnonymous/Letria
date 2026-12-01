@@ -108,7 +108,7 @@ function Studio() {
       ...current,
       characters: [
         ...current.characters,
-        { id: createId(), name: "Novo personagem", age: "18", description: "" },
+        { id: createId(), name: "Novo personagem", age: "15", description: "" },
       ],
     }));
   }
