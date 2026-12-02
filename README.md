@@ -32,7 +32,7 @@ LETRIA_TRUSTED_IP_HEADER=
 # Controle de custos
 LETRIA_AI_MAX_OUTPUT_TOKENS=4000        # saída máxima numa conversa
 LETRIA_AI_MAX_TOOL_OUTPUT_TOKENS=8000   # saída máxima nas ferramentas
-LETRIA_AI_TIMEOUT_MS=180000             # tempo máximo de uma resposta
+LETRIA_AI_TIMEOUT_MS=600000             # tempo máximo de uma resposta (10 min)
 LETRIA_MAX_CONCURRENT_PER_VISITOR=2     # respostas simultâneas por pessoa
 
 ```
