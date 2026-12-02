@@ -17,11 +17,11 @@ function envInt(name: string, fallback: number, min: number, max: number) {
 export function limits() {
   return {
     /** Tokens de saída máximos numa conversa. */
-    chatOutputTokens: envInt("LETRIA_AI_MAX_OUTPUT_TOKENS", 16000, 256, 64000),
+    chatOutputTokens: envInt("LETRIA_AI_MAX_OUTPUT_TOKENS", 160000, 256, 640000),
     /** Ferramentas reescrevem textos inteiros, então podem gerar mais. */
-    toolOutputTokens: envInt("LETRIA_AI_MAX_TOOL_OUTPUT_TOKENS", 32000, 256, 64000),
+    toolOutputTokens: envInt("LETRIA_AI_MAX_TOOL_OUTPUT_TOKENS", 640000, 256, 720000),
     /** Tempo total máximo de uma resposta, incluindo o streaming. */
-    requestTimeoutMs: envInt("LETRIA_AI_TIMEOUT_MS", 600_000, 10_000, 1200_000),
+    requestTimeoutMs: envInt("LETRIA_AI_TIMEOUT_MS", 6000_000, 10_000, 12000_000),
     /** Respostas simultâneas por pessoa/endereço (por instância do servidor). */
     maxConcurrent: envInt("LETRIA_MAX_CONCURRENT_PER_VISITOR", 2, 1, 20),
   };
