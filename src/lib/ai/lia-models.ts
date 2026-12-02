@@ -21,7 +21,7 @@ export function limits() {
     /** Ferramentas reescrevem textos inteiros, então podem gerar mais. */
     toolOutputTokens: envInt("LETRIA_AI_MAX_TOOL_OUTPUT_TOKENS", 32000, 256, 64000),
     /** Tempo total máximo de uma resposta, incluindo o streaming. */
-    requestTimeoutMs: envInt("LETRIA_AI_TIMEOUT_MS", 180_000, 10_000, 600_000),
+    requestTimeoutMs: envInt("LETRIA_AI_TIMEOUT_MS", 300_000, 10_000, 600_000),
     /** Respostas simultâneas por pessoa/endereço (por instância do servidor). */
     maxConcurrent: envInt("LETRIA_MAX_CONCURRENT_PER_VISITOR", 2, 1, 20),
   };
