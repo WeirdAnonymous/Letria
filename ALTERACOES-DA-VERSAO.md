@@ -37,3 +37,19 @@ A instalação de dependências não pôde ser concluída neste ambiente. Os arq
 - Filtro de segurança: idade explícita agora cobre 1–14 e não confunde "32 anos" com "2 anos".
 - Código formatado com Prettier; testes atualizados (39 passando).
 - Plural correto no contador do Estúdio.
+
+## Ampliação do Estúdio e capacidade (02/12/2026)
+- Histórico de conversa ampliado para até 120 mensagens e orçamento de 300 mil caracteres, mantendo corte progressivo para respeitar a janela do modelo.
+- Orçamento de memória ampliado para 240 mil caracteres; limites de corpo e contexto da API ampliados com validação no servidor.
+- Planejamentos longos agora recebem orientação para serem entregues em blocos de até 10 etapas, com continuidade identificada.
+- A memória do projeto mostra um lembrete após 15 mensagens ainda não incorporadas. A atualização continua sob controle do autor para evitar chamadas automáticas inesperadas.
+- Fichas do Estúdio ampliadas com personalidade, passado, objetivos, voz e relações entre personagens.
+- Adicionada exportação do manuscrito em DOCX, gerada localmente no navegador.
+- O Estúdio permanece salvo localmente neste aparelho; sincronização em nuvem exige concluir a integração de tabelas e permissões do Supabase antes de ser ativada com segurança.
+
+## Complementos desta atualização
+
+- **Estúdio na nuvem:** sincronização independente do manuscrito, fichas, universo e cronologia com a tabela `letria_studio_data` do Supabase; sincronização automática após pausa na edição; recuperação da versão remota ao entrar em outro dispositivo; proteção contra sobrescrita concorrente detectada.
+- **Mapa de relacionamentos:** nova aba visual que conecta fichas quando o nome exato de outro personagem aparece no campo de relações.
+- **Privacidade:** migration com Row Level Security para restringir leitura e gravação à conta proprietária.
+- **Ativação:** consultar `supabase/README-ESTUDIO-NUVEM.md` e executar a migration no Supabase antes de publicar para habilitar a nuvem. Sem isso, o salvamento local continua funcionando.
