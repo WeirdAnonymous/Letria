@@ -20,18 +20,18 @@ import {
   type LetriaErrorCode,
 } from "@/lib/ai";
 
-const MAX_BODY_BYTES = 5_000_000;
-const MAX_TOTAL_CHARS = 800_000;
+const MAX_BODY_BYTES = 10_000_000;
+const MAX_TOTAL_CHARS = 1_500_000;
 
 const modeIds = Object.keys(MODES) as [keyof typeof MODES, ...(keyof typeof MODES)[]];
 const toolIds = Object.keys(TOOLS) as [keyof typeof TOOLS, ...(keyof typeof TOOLS)[]];
 const memorySchema = z.object({
-  style: z.string().max(40000).default(""),
-  synopsis: z.string().max(80000),
-  world: z.string().max(120000),
-  characters: z.string().max(160000),
-  continuity: z.string().max(120000),
-  summary: z.string().max(120000).default(""),
+  style: z.string().max(80_000).default(""),
+  synopsis: z.string().max(160_000),
+  world: z.string().max(240_000),
+  characters: z.string().max(320_000),
+  continuity: z.string().max(240_000),
+  summary: z.string().max(240_000).default(""),
 });
 export const requestSchema = z.union([
   z.object({
