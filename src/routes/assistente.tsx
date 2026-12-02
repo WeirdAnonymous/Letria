@@ -222,6 +222,16 @@ function Assistente() {
   const today = localDateKey();
   const wordsToday =
     activeProject?.dailyWordProgress.date === today ? activeProject.dailyWordProgress.words : 0;
+  const pendingMemoryMessages = activeProject
+    ? (() => {
+        const valid = activeProject.messages.filter((message) => !message.error && message.content.trim());
+        const cursorIndex = activeProject.memoryCursor
+          ? valid.findIndex((message) => message.id === activeProject.memoryCursor)
+          : -1;
+        return cursorIndex >= 0 ? valid.length - cursorIndex - 1 : valid.length;
+      })()
+    : 0;
+  const shouldRefreshMemory = pendingMemoryMessages >= 15;
   const hasStoryResponse = Boolean(
     activeProject?.messages.some(
       (message, index) =>
@@ -1069,6 +1079,11 @@ function Assistente() {
                         value={activeProject.memory.summary}
                         onChange={(value) => setMemory("summary", value)}
                       />
+                      {shouldRefreshMemory && (
+                        <p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-muted-foreground sm:col-span-2">
+                          A conversa tem {pendingMemoryMessages} mensagens ainda não incorporadas à memória. Atualize para a Lia preservar os acontecimentos e decisões recentes.
+                        </p>
+                      )}
                       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
                         <button
                           type="button"

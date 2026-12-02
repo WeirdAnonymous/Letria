@@ -1,20 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Clock3, Globe2, Plus, Save, Sparkles, Trash2, Users } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, Clock3, FileDown, Globe2, Plus, Save, Sparkles, Trash2, Users } from "lucide-react";
 import { streamLetria, LetriaClientError } from "@/lib/stream-letria";
 import { createId } from "@/lib/local-data";
+import { createDocx } from "@/lib/docx-export";
+import { startStudioCloudSync, type StudioCloudState } from "@/lib/studio-cloud-sync";
+import type { StudioData, Character, Chapter } from "@/lib/studio-types";
 
-type Chapter = { id: string; title: string; content: string };
-type Character = { id: string; name: string; age: string; description: string };
-type WorldNote = { id: string; title: string; content: string };
-type TimelineEvent = { id: string; date: string; title: string; description: string };
-type StudioData = {
-  title: string;
-  chapters: Chapter[];
-  characters: Character[];
-  world: WorldNote[];
-  timeline: TimelineEvent[];
-};
+
 const STORAGE_KEY = "letria.studio.v1";
 const initialData: StudioData = {
   title: "Minha primeira obra",
@@ -23,7 +16,7 @@ const initialData: StudioData = {
   world: [],
   timeline: [],
 };
-type Tab = "manuscript" | "characters" | "world" | "timeline";
+type Tab = "manuscript" | "characters" | "relationships" | "world" | "timeline";
 
 export const Route = createFileRoute("/estudio")({
   head: () => ({
@@ -46,6 +39,11 @@ function Studio() {
   const [notice, setNotice] = useState("");
   const [review, setReview] = useState("");
   const [reviewing, setReviewing] = useState(false);
+  const [cloudState, setCloudState] = useState<StudioCloudState>("local");
+  const [cloudMessage, setCloudMessage] = useState("Salvamento automático neste aparelho.");
+  const cloudSyncRef = useRef<{ scheduleSave: () => void; dispose: () => void } | null>(null);
+  const dataRef = useRef<StudioData>(initialData);
+  const localSaveInitialized = useRef(false);
   const activeChapter =
     data.chapters.find((chapter) => chapter.id === activeChapterId) ?? data.chapters[0];
   const words = useMemo(
@@ -77,8 +75,32 @@ function Studio() {
 
   useEffect(() => {
     if (!hydrated) return;
+    const sync = startStudioCloudSync(
+      () => dataRef.current,
+      (remote) => {
+        setData(remote);
+        setActiveChapterId(remote.chapters[0]?.id ?? initialData.chapters[0]!.id);
+      },
+      (state, message) => { setCloudState(state); if (message) setCloudMessage(message); },
+    );
+    cloudSyncRef.current = sync;
+    return () => { sync.dispose(); cloudSyncRef.current = null; };
+  }, [hydrated]);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+
+  useEffect(() => {
+    if (!hydrated) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      if (localSaveInitialized.current) {
+        localStorage.setItem("letria.studio.updatedAt", String(Date.now()));
+        cloudSyncRef.current?.scheduleSave();
+      } else {
+        localSaveInitialized.current = true;
+      }
     } catch {
       setNotice(
         "O armazenamento do navegador está cheio. Exporte ou copie seu texto para evitar perda.",
@@ -108,7 +130,7 @@ function Studio() {
       ...current,
       characters: [
         ...current.characters,
-        { id: createId(), name: "Novo personagem", age: "15", description: "" },
+        { id: createId(), name: "Novo personagem", age: "", description: "", backstory: "", personality: "", goals: "", voice: "", relationships: "" },
       ],
     }));
   }
@@ -121,6 +143,17 @@ function Studio() {
       ],
     }));
   }
+  function exportDocx() {
+    const blob = createDocx(data.title || "Minha obra", data.chapters);
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${(data.title || "minha-obra").replace(/[^a-z0-9-_]+/gi, "-")}.docx`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setNotice("Documento DOCX preparado para exportação.");
+  }
+
   function addEvent() {
     setData((current) => ({
       ...current,
@@ -160,6 +193,7 @@ function Studio() {
   const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
     { id: "manuscript", label: "Manuscrito", icon: BookOpen },
     { id: "characters", label: "Personagens", icon: Users },
+    { id: "relationships", label: "Relações", icon: Users },
     { id: "world", label: "Universo", icon: Globe2 },
     { id: "timeline", label: "Cronologia", icon: Clock3 },
   ];
@@ -195,10 +229,18 @@ function Studio() {
             placeholder="Dê um nome à sua história"
           />
         </label>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Save className="h-4 w-4" /> Salvamento automático neste aparelho
+        <div className="flex flex-wrap items-center gap-3">
+          <button onClick={exportDocx} className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-2 text-xs font-medium hover:bg-muted">
+            <FileDown className="h-4 w-4" /> Exportar DOCX
+          </button>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+            <Save className="h-4 w-4" />
+            {cloudState === "saving" ? "Sincronizando…" : cloudState === "synced" ? "Salvo na nuvem" : "Salvo neste aparelho"}
+          </div>
         </div>
       </div>
+      {cloudMessage && <p className="mb-3 text-xs text-muted-foreground" role="status">{cloudMessage}</p>}
+      {notice && <p role="status" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">{notice}</p>}
       <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Áreas do estúdio">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
@@ -363,10 +405,36 @@ function Studio() {
                   placeholder="Aparência, personalidade, história, relações..."
                   className="min-h-24 w-full resize-y rounded-lg bg-muted/50 p-3 text-sm outline-none"
                 />
+                <div className="mt-3 grid gap-3">
+                  {([
+                    ["personality", "Personalidade e características", "Traços, qualidades, defeitos, medos e hábitos..."],
+                    ["backstory", "História e passado", "Origem, acontecimentos importantes e segredos..."],
+                    ["goals", "Objetivos e motivações", "O que deseja, o que teme perder e por quê..."],
+                    ["voice", "Voz e maneira de falar", "Vocabulário, ritmo, expressões e maneirismos..."],
+                    ["relationships", "Relações com outros personagens", "Nome do outro personagem — tipo de relação — detalhes e evolução..."],
+                  ] as const).map(([field, label, placeholder]) => (
+                    <label key={field} className="grid gap-1 text-xs font-medium text-muted-foreground">
+                      {label}
+                      <textarea
+                        value={character[field] ?? ""}
+                        onChange={(event) => setData((current) => ({
+                          ...current,
+                          characters: current.characters.map((item) => item.id === character.id ? { ...item, [field]: event.target.value } : item),
+                        }))}
+                        placeholder={placeholder}
+                        className="min-h-20 w-full resize-y rounded-lg bg-muted/50 p-3 text-sm font-normal text-foreground outline-none"
+                      />
+                    </label>
+                  ))}
+                </div>
               </article>
             ))}
           </div>
         </section>
+      )}
+
+      {tab === "relationships" && (
+        <RelationshipMap characters={data.characters} />
       )}
 
       {tab === "world" && (
@@ -534,5 +602,53 @@ function Studio() {
         o backup/exportação e a colaboração serão integrados em uma etapa posterior.
       </p>
     </main>
+  );
+}
+
+
+function RelationshipMap({ characters }: { characters: Character[] }) {
+  const width = 900;
+  const height = 560;
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const radius = Math.min(210, 90 + characters.length * 12);
+  const nodes = characters.map((character, index) => {
+    const angle = (2 * Math.PI * index) / Math.max(characters.length, 1) - Math.PI / 2;
+    return { ...character, x: centerX + radius * Math.cos(angle), y: centerY + radius * Math.sin(angle) };
+  });
+  const edges: { from: (typeof nodes)[number]; to: (typeof nodes)[number]; label: string }[] = [];
+  for (const from of nodes) {
+    const text = from.relationships ?? "";
+    for (const to of nodes) {
+      if (from.id === to.id || !to.name.trim()) continue;
+      if (text.toLocaleLowerCase("pt-BR").includes(to.name.trim().toLocaleLowerCase("pt-BR"))) {
+        const already = edges.some((edge) => edge.from.id === to.id && edge.to.id === from.id);
+        if (!already) edges.push({ from, to, label: "relação registrada" });
+      }
+    }
+  }
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
+      <div className="mb-4">
+        <h2 className="text-xl font-semibold">Mapa de relacionamentos</h2>
+        <p className="text-sm text-muted-foreground">As conexões são identificadas quando o nome de outro personagem aparece no campo de relações da ficha.</p>
+      </div>
+      {characters.length === 0 ? (
+        <p className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">Adicione personagens para montar o mapa.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-xl bg-muted/30">
+          <svg viewBox={`0 0 ${width} ${height}`} className="h-auto min-w-[620px] w-full" role="img" aria-label="Mapa visual de relacionamentos entre personagens">
+            {edges.map((edge) => <line key={`${edge.from.id}-${edge.to.id}`} x1={edge.from.x} y1={edge.from.y} x2={edge.to.x} y2={edge.to.y} stroke="currentColor" strokeOpacity="0.35" strokeWidth="2" />)}
+            {nodes.map((node) => (
+              <g key={node.id}>
+                <circle cx={node.x} cy={node.y} r="43" fill="hsl(var(--card))" stroke="hsl(var(--primary))" strokeWidth="2" />
+                <text x={node.x} y={node.y + 5} textAnchor="middle" fontSize="12" fill="currentColor">{node.name.length > 13 ? `${node.name.slice(0, 12)}…` : node.name}</text>
+              </g>
+            ))}
+          </svg>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">{edges.length} conexão(ões) identificada(s). Para criar uma conexão, mencione o nome exato do outro personagem na ficha, em “Relações com outros personagens”.</p>
+    </section>
   );
 }
