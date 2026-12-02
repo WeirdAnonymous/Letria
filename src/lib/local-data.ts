@@ -1,7 +1,7 @@
 import { MODES, type ModeId } from "@/lib/letria-prompts";
 import { markLocalChange } from "@/lib/sync-state";
 
-export const MAX_INPUT_CHARS = 200_000;
+export const MAX_INPUT_CHARS = 300_000;
 export const DAILY_WORD_GOAL_DEFAULT = 500;
 
 const PROJECTS_KEY = "letria.projects.v1";
