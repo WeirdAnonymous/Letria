@@ -5,10 +5,13 @@ import { streamLetria, LetriaClientError } from "@/lib/stream-letria";
 import { createId } from "@/lib/local-data";
 import { createDocx } from "@/lib/docx-export";
 import { startStudioCloudSync, type StudioCloudState } from "@/lib/studio-cloud-sync";
+import { getSupabase } from "@/lib/supabase";
 import type { StudioData, Character, Chapter } from "@/lib/studio-types";
 
 
-const STORAGE_KEY = "letria.studio.v1";
+const GUEST_STORAGE_KEY = "letria.studio.v1";
+const storageKeyFor = (userId: string | null) => userId ? `letria.studio.v1:${userId}` : GUEST_STORAGE_KEY;
+const updatedAtKeyFor = (userId: string | null) => userId ? `letria.studio.updatedAt:${userId}` : "letria.studio.updatedAt";
 const initialData: StudioData = {
   title: "Minha primeira obra",
   chapters: [{ id: "chapter-first", title: "Capítulo 1", content: "" }],
@@ -36,6 +39,8 @@ function Studio() {
   const [activeChapterId, setActiveChapterId] = useState(initialData.chapters[0]!.id);
   const [tab, setTab] = useState<Tab>("manuscript");
   const [hydrated, setHydrated] = useState(false);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [legacyAvailable, setLegacyAvailable] = useState(false);
   const [notice, setNotice] = useState("");
   const [review, setReview] = useState("");
   const [reviewing, setReviewing] = useState(false);
@@ -43,7 +48,7 @@ function Studio() {
   const [cloudMessage, setCloudMessage] = useState("Salvamento automático neste aparelho.");
   const cloudSyncRef = useRef<{ scheduleSave: () => void; dispose: () => void } | null>(null);
   const dataRef = useRef<StudioData>(initialData);
-  const localSaveInitialized = useRef(false);
+  const lastSavedScope = useRef<string | null>(null);
   const activeChapter =
     data.chapters.find((chapter) => chapter.id === activeChapterId) ?? data.chapters[0];
   const words = useMemo(
@@ -57,21 +62,50 @@ function Studio() {
   );
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<StudioData>;
-        const next = { ...initialData, ...parsed } as StudioData;
+    let alive = true;
+    const supabase = getSupabase();
+
+    const activateAccount = (userId: string | null) => {
+      if (!alive) return;
+      setAccountId(userId);
+      const key = storageKeyFor(userId);
+      try {
+        const saved = localStorage.getItem(key);
+        const parsed = saved ? JSON.parse(saved) as Partial<StudioData> : null;
+        const next = parsed ? { ...initialData, ...parsed } as StudioData : initialData;
         if (!Array.isArray(next.chapters) || next.chapters.length === 0)
           next.chapters = initialData.chapters;
         setData(next);
         setActiveChapterId(next.chapters[0]!.id);
+        // Dados antigos ficam como rascunho local e só entram na conta por ação explícita.
+        setLegacyAvailable(Boolean(userId && !saved && localStorage.getItem(GUEST_STORAGE_KEY)));
+      } catch {
+        setNotice("Não consegui carregar os dados salvos neste navegador.");
+        setData(initialData);
+        setLegacyAvailable(false);
       }
-    } catch {
-      setNotice("Não consegui carregar o rascunho salvo neste navegador.");
+      setHydrated(true);
+    };
+
+    if (!supabase) {
+      activateAccount(null);
+      return () => { alive = false; };
     }
-    setHydrated(true);
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      window.setTimeout(() => activateAccount(session?.user.id ?? null), 0);
+    });
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) setNotice("Não foi possível verificar a conta. O Estúdio ficará salvo localmente.");
+      activateAccount(data.session?.user.id ?? null);
+    }).catch(() => activateAccount(null));
+
+    return () => {
+      alive = false;
+      authListener.subscription.unsubscribe();
+    };
   }, []);
+
 
   useEffect(() => {
     if (!hydrated) return;
@@ -94,19 +128,22 @@ function Studio() {
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-      if (localSaveInitialized.current) {
-        localStorage.setItem("letria.studio.updatedAt", String(Date.now()));
-        cloudSyncRef.current?.scheduleSave();
+      const scope = accountId ?? "guest";
+      localStorage.setItem(storageKeyFor(accountId), JSON.stringify(data));
+      // Ao trocar de conta, grava o cache daquela conta sem marcá-lo como edição nova.
+      // Isso impede que o estado inicial sobrescreva os dados remotos antes do carregamento.
+      if (lastSavedScope.current !== scope) {
+        lastSavedScope.current = scope;
       } else {
-        localSaveInitialized.current = true;
+        localStorage.setItem(updatedAtKeyFor(accountId), String(Date.now()));
+        cloudSyncRef.current?.scheduleSave();
       }
     } catch {
       setNotice(
         "O armazenamento do navegador está cheio. Exporte ou copie seu texto para evitar perda.",
       );
     }
-  }, [data, hydrated]);
+  }, [data, hydrated, accountId]);
 
   function updateChapter(patch: Partial<Chapter>) {
     if (!activeChapter) return;
@@ -152,6 +189,27 @@ function Studio() {
     anchor.click();
     URL.revokeObjectURL(url);
     setNotice("Documento DOCX preparado para exportação.");
+  }
+
+  function importLegacyDraft() {
+    if (!accountId) return;
+    try {
+      const raw = localStorage.getItem(GUEST_STORAGE_KEY);
+      if (!raw) { setLegacyAvailable(false); return; }
+      const parsed = JSON.parse(raw) as Partial<StudioData>;
+      const imported = { ...initialData, ...parsed } as StudioData;
+      if (!Array.isArray(imported.chapters) || imported.chapters.length === 0)
+        imported.chapters = initialData.chapters;
+      setData(imported);
+      setActiveChapterId(imported.chapters[0]!.id);
+      // A cópia passa a pertencer ao cache desta conta; não deve reaparecer no modo visitante.
+      localStorage.removeItem(GUEST_STORAGE_KEY);
+      localStorage.removeItem("letria.studio.updatedAt");
+      setLegacyAvailable(false);
+      setNotice("Rascunho local importado. Aguarde a confirmação de sincronização na nuvem.");
+    } catch {
+      setNotice("Não foi possível importar o rascunho local.");
+    }
   }
 
   function addEvent() {
@@ -235,10 +293,19 @@ function Studio() {
           </button>
           <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status" aria-live="polite">
             <Save className="h-4 w-4" />
-            {cloudState === "saving" ? "Sincronizando…" : cloudState === "synced" ? "Salvo na nuvem" : "Salvo neste aparelho"}
+            {cloudState === "saving" ? "Sincronizando…" : cloudState === "synced" ? "Salvo na nuvem" : accountId ? "Salvo neste aparelho · aguardando nuvem" : "Modo local · entre para sincronizar"}
           </div>
         </div>
       </div>
+      {accountId && legacyAvailable && (
+        <div className="mb-3 flex flex-col gap-2 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium">Encontramos um rascunho antigo neste navegador.</p>
+            <p className="text-xs text-muted-foreground">Ele ainda não pertence a esta conta. Importa apenas se reconheceres que é teu.</p>
+          </div>
+          <button onClick={importLegacyDraft} className="rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground">Importar para esta conta</button>
+        </div>
+      )}
       {cloudMessage && <p className="mb-3 text-xs text-muted-foreground" role="status">{cloudMessage}</p>}
       {notice && <p role="status" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">{notice}</p>}
       <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Áreas do estúdio">
