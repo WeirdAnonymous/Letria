@@ -21,8 +21,8 @@ export function startStudioCloudSync(
   let disposed = false;
   let lastCloudUpdatedAt: string | null = null;
 
-  const save = async () => {
-    if (!userId || !ready || disposed) return;
+  const save = async (): Promise<boolean> => {
+    if (!userId || !ready || disposed) return false;
     onState("saving", "Salvando o Estúdio na nuvem…");
     try {
       const now = new Date().toISOString();
@@ -42,8 +42,10 @@ export function startStudioCloudSync(
       }
       lastCloudUpdatedAt = now;
       onState("synced", `Sincronizado às ${new Date(now).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.`);
+      return true;
     } catch (error) {
       onState("error", error instanceof Error ? error.message : "Não foi possível sincronizar o Estúdio.");
+      return false;
     }
   };
 
@@ -64,23 +66,22 @@ export function startStudioCloudSync(
         .eq("user_id", id)
         .maybeSingle();
       if (error) throw error;
-      const localUpdatedAt = Number(localStorage.getItem("letria.studio.updatedAt") ?? 0);
+      const localKey = `letria.studio.v1:${id}`;
+      const updatedAtKey = `letria.studio.updatedAt:${id}`;
+      const localUpdatedAt = Number(localStorage.getItem(updatedAtKey) ?? 0);
       const cloudUpdatedAt = data?.updated_at ? Date.parse(data.updated_at) : 0;
       lastCloudUpdatedAt = data?.updated_at ?? null;
       if (data?.data && cloudUpdatedAt >= localUpdatedAt) {
         applyRemote(data.data as StudioData);
-        localStorage.setItem("letria.studio.v1", JSON.stringify(data.data));
-        localStorage.setItem("letria.studio.updatedAt", String(cloudUpdatedAt));
-      } else if (data?.data) {
-        // O rascunho local é mais recente; envia-o sem descartar o conteúdo local.
+        localStorage.setItem(localKey, JSON.stringify(data.data));
+        localStorage.setItem(updatedAtKey, String(cloudUpdatedAt));
         ready = true;
-        await save();
+        onState("synced", "Estúdio carregado da nuvem.");
       } else {
+        // Só considera sincronizado depois que o envio realmente terminar sem erro.
         ready = true;
         await save();
       }
-      ready = true;
-      onState("synced", "Estúdio conectado à nuvem.");
     } catch (error) {
       ready = false;
       onState("error", error instanceof Error ? error.message : "Não foi possível carregar o Estúdio da nuvem.");
