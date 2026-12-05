@@ -7,12 +7,10 @@ import {
   parseBackup,
   readDrafts,
   readProjects,
-  readStudio,
   readToolVersions,
   readToolWorkspace,
   writeDrafts,
   writeProjects,
-  writeStudio,
   writeToolVersions,
   writeToolWorkspace,
   type LetriaBackup,
@@ -113,23 +111,7 @@ function stableStringify(value: unknown) {
 }
 
 function localFingerprint() {
-  return stableStringify([
-    readProjects(),
-    readDrafts(),
-    readToolWorkspace(),
-    readToolVersions(),
-    readStudio(),
-  ]);
-}
-
-function pickNewerStudio(local: LetriaBackup, cloud: LetriaBackup) {
-  const localStudio = local.studio;
-  const cloudStudio = cloud.studio;
-  if (!localStudio) return cloudStudio ?? null;
-  if (!cloudStudio) return localStudio;
-  const localTs = Date.parse(localStudio.updatedAt ?? "") || 0;
-  const cloudTs = Date.parse(cloudStudio.updatedAt ?? "") || 0;
-  return localTs >= cloudTs ? localStudio : cloudStudio;
+  return stableStringify([readProjects(), readDrafts(), readToolWorkspace(), readToolVersions()]);
 }
 
 function mergeBackups(local: LetriaBackup, cloud: LetriaBackup): LetriaBackup {
@@ -145,7 +127,6 @@ function mergeBackups(local: LetriaBackup, cloud: LetriaBackup): LetriaBackup {
     drafts: mergeById(local.drafts, cloud.drafts),
     toolVersions: mergeById(local.toolVersions, cloud.toolVersions),
     toolWorkspace: local.toolWorkspace ?? cloud.toolWorkspace,
-    studio: pickNewerStudio(local, cloud),
   };
 }
 
@@ -156,7 +137,6 @@ function applyBackup(backup: LetriaBackup) {
       writeDrafts(backup.drafts),
       writeToolVersions(backup.toolVersions),
       backup.toolWorkspace ? writeToolWorkspace(backup.toolWorkspace) : true,
-      backup.studio ? writeStudio(backup.studio) : true,
     ];
     return results.every(Boolean);
   });
