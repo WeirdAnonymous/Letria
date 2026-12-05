@@ -21,6 +21,7 @@ type ChatInput = {
   messages: ChatMsg[];
   memory?: Partial<ProjectMemory> | undefined;
   creativity?: number | undefined;
+  tone?: { formality?: number; verbosity?: number; warmth?: number };
 };
 type ToolInput = { tool: ToolId; text: string; instructions: string };
 export type LetriaInput = ChatInput | ToolInput;

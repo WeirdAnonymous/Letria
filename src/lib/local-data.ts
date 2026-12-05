@@ -1,5 +1,10 @@
 import { MODES, type ModeId } from "@/lib/letria-prompts";
 import { idbClearAll, idbGet, idbSet } from "@/lib/idb-store";
+import {
+  EMPTY_STUDIO,
+  normalizeStudioData,
+  type StudioData,
+} from "@/lib/studio-data";
 import { markLocalChange } from "@/lib/sync-state";
 
 export const MAX_INPUT_CHARS = 200_000;
@@ -42,6 +47,21 @@ export type DailyWordProgress = {
   words: number;
 };
 
+export type ProjectTone = {
+  /** 0 = bem informal … 100 = bem formal */
+  formality: number;
+  /** 0 = respostas curtas … 100 = respostas longas e detalhadas */
+  verbosity: number;
+  /** 0 = frio/distante … 100 = acolhedor e próximo */
+  warmth: number;
+};
+
+export const DEFAULT_TONE: ProjectTone = {
+  formality: 40,
+  verbosity: 55,
+  warmth: 60,
+};
+
 export type WritingProject = {
   id: string;
   title: string;
@@ -52,6 +72,8 @@ export type WritingProject = {
   memory: ProjectMemory;
   pinned: boolean;
   creativity: number;
+  /** Tom da Lia neste projeto (além do modo e da criatividade). */
+  tone: ProjectTone;
   dailyWordGoal: number;
   dailyWordProgress: DailyWordProgress;
   versions: TextVersion[];
@@ -93,6 +115,8 @@ export type LetriaBackup = {
   drafts: SavedDraft[];
   toolWorkspace: ToolWorkspace | null;
   toolVersions: ToolVersion[];
+  /** Dados do Estúdio (opcional em backups antigos). */
+  studio?: StudioData | null;
 };
 
 export const EMPTY_MEMORY: ProjectMemory = {
@@ -184,6 +208,7 @@ export function createProject(
     memory: { ...EMPTY_MEMORY },
     pinned: false,
     creativity: 60,
+    tone: { ...DEFAULT_TONE },
     dailyWordGoal: DAILY_WORD_GOAL_DEFAULT,
     dailyWordProgress: {
       date: localDateKey(),
@@ -289,6 +314,12 @@ function normalizeProjects(values: unknown[]): WritingProject[] {
     const progress = isRecord(value["dailyWordProgress"]) ? value["dailyWordProgress"] : {};
 
     const creativity = normalizeNumber(value["creativity"], 60, 0, 100);
+    const toneRaw = isRecord(value["tone"]) ? value["tone"] : {};
+    const tone: ProjectTone = {
+      formality: normalizeNumber(toneRaw["formality"], DEFAULT_TONE.formality, 0, 100),
+      verbosity: normalizeNumber(toneRaw["verbosity"], DEFAULT_TONE.verbosity, 0, 100),
+      warmth: normalizeNumber(toneRaw["warmth"], DEFAULT_TONE.warmth, 0, 100),
+    };
 
     const dailyWordGoal = normalizeNumber(
       value["dailyWordGoal"],
@@ -316,6 +347,7 @@ function normalizeProjects(values: unknown[]): WritingProject[] {
         pinned: value["pinned"] === true,
 
         creativity,
+        tone,
         dailyWordGoal,
 
         dailyWordProgress: {
@@ -339,6 +371,7 @@ type DataCache = {
   drafts: SavedDraft[] | null;
   toolVersions: ToolVersion[] | null;
   toolWorkspace: ToolWorkspace | null | undefined;
+  studio: StudioData | null;
 };
 
 const cache: DataCache = {
@@ -346,7 +379,10 @@ const cache: DataCache = {
   drafts: null,
   toolVersions: null,
   toolWorkspace: undefined,
+  studio: null,
 };
+
+const STUDIO_LS_KEY = "letria.studio.v1";
 
 let hydratePromise: Promise<boolean> | null = null;
 let storageReady = false;
@@ -419,17 +455,25 @@ export function hydrateLocalData(): Promise<boolean> {
 
   hydratePromise = (async () => {
     try {
-      const [idbProjects, idbDrafts, idbVersions, idbWorkspace] = await Promise.all([
+      const [idbProjects, idbDrafts, idbVersions, idbWorkspace, idbStudio] = await Promise.all([
         idbGet<unknown[]>("projects"),
         idbGet<unknown[]>("drafts"),
         idbGet<unknown[]>("toolVersions"),
         idbGet<ToolWorkspace | null>("toolWorkspace"),
+        idbGet<unknown>("studio"),
       ]);
 
       const lsProjects = normalizeProjects(readArrayFromLocalStorage<unknown>(PROJECTS_KEY));
       const lsDrafts = readArrayFromLocalStorage<unknown>(DRAFTS_KEY).filter(isSavedDraft);
       const lsVersions = readArrayFromLocalStorage<unknown>(TOOL_VERSIONS_KEY).filter(isToolVersion);
       const lsWorkspace = readWorkspaceFromLocalStorage();
+      let lsStudio: StudioData | null = null;
+      try {
+        const raw = window.localStorage.getItem(STUDIO_LS_KEY);
+        if (raw) lsStudio = normalizeStudioData(JSON.parse(raw));
+      } catch {
+        lsStudio = null;
+      }
 
       const projects =
         idbProjects && Array.isArray(idbProjects) && idbProjects.length
@@ -449,11 +493,13 @@ export function hydrateLocalData(): Promise<boolean> {
             ? idbWorkspace
             : null
           : lsWorkspace;
+      const studio = idbStudio ? normalizeStudioData(idbStudio) : lsStudio ?? { ...EMPTY_STUDIO };
 
       cache.projects = projects;
       cache.drafts = drafts;
       cache.toolVersions = toolVersions;
       cache.toolWorkspace = toolWorkspace;
+      cache.studio = studio;
 
       // Garante persistência no IDB e remove cópias grandes do localStorage.
       await Promise.all([
@@ -461,8 +507,14 @@ export function hydrateLocalData(): Promise<boolean> {
         idbSet("drafts", drafts),
         idbSet("toolVersions", toolVersions),
         idbSet("toolWorkspace", toolWorkspace),
+        idbSet("studio", studio),
       ]);
       clearLocalStorageKeys();
+      try {
+        window.localStorage.removeItem(STUDIO_LS_KEY);
+      } catch {
+        /* ignore */
+      }
 
       storageReady = true;
       return true;
@@ -475,6 +527,12 @@ export function hydrateLocalData(): Promise<boolean> {
         isToolVersion,
       );
       cache.toolWorkspace = readWorkspaceFromLocalStorage();
+      try {
+        const raw = window.localStorage.getItem(STUDIO_LS_KEY);
+        cache.studio = raw ? normalizeStudioData(JSON.parse(raw)) : { ...EMPTY_STUDIO };
+      } catch {
+        cache.studio = { ...EMPTY_STUDIO };
+      }
       storageReady = true;
       return false;
     }
@@ -564,6 +622,36 @@ export function writeToolWorkspace(workspace: ToolWorkspace): boolean {
 }
 
 // --------------------------------------------------
+// ESTÚDIO
+// --------------------------------------------------
+
+export function readStudio(): StudioData {
+  if (cache.studio) return cache.studio;
+  try {
+    if (typeof window !== "undefined") {
+      const raw = window.localStorage.getItem(STUDIO_LS_KEY);
+      if (raw) return normalizeStudioData(JSON.parse(raw));
+    }
+  } catch {
+    /* ignore */
+  }
+  return { ...EMPTY_STUDIO, chapters: [...EMPTY_STUDIO.chapters] };
+}
+
+export function writeStudio(data: StudioData): boolean {
+  const normalized = normalizeStudioData({
+    ...data,
+    updatedAt: new Date().toISOString(),
+  });
+  cache.studio = normalized;
+  markLocalChange();
+  void idbSet("studio", normalized).then((ok) => {
+    if (!ok) tryLocalStorageWrite(STUDIO_LS_KEY, normalized);
+  });
+  return true;
+}
+
+// --------------------------------------------------
 // BACKUPS
 // --------------------------------------------------
 
@@ -578,6 +666,7 @@ export function createBackupSnapshot(): LetriaBackup {
 
     toolWorkspace: readToolWorkspace(),
     toolVersions: readToolVersions(),
+    studio: readStudio(),
   };
 }
 
@@ -636,6 +725,11 @@ export function parseBackup(text: string): LetriaBackup | null {
       return null;
     }
 
+    const studio =
+      value["studio"] === null || value["studio"] === undefined
+        ? null
+        : normalizeStudioData(value["studio"]);
+
     return {
       format: "letria-backup",
       version: 1,
@@ -646,6 +740,7 @@ export function parseBackup(text: string): LetriaBackup | null {
       drafts,
       toolWorkspace,
       toolVersions: rawVersions,
+      studio,
     };
   } catch {
     return null;
@@ -678,7 +773,13 @@ export function clearLocalLetriaData(): boolean {
     cache.drafts = [];
     cache.toolVersions = [];
     cache.toolWorkspace = null;
+    cache.studio = { ...EMPTY_STUDIO, chapters: [...EMPTY_STUDIO.chapters] };
     clearLocalStorageKeys();
+    try {
+      window.localStorage.removeItem(STUDIO_LS_KEY);
+    } catch {
+      /* ignore */
+    }
     void idbClearAll();
     markLocalChange();
     return true;

@@ -133,6 +133,43 @@ export function formatCharactersForMemory(characters: StudioCharacter[]): string
     .join("\n\n");
 }
 
+export function formatWorldForMemory(world: StudioWorldNote[]): string {
+  if (!world.length) return "";
+  return world
+    .map((note) => `## ${note.title || "Nota"}\n${note.content || ""}`.trim())
+    .join("\n\n");
+}
+
+export function formatTimelineForMemory(timeline: StudioTimelineEvent[]): string {
+  if (!timeline.length) return "";
+  return timeline
+    .map((event) => {
+      const head = [event.date, event.title].filter(Boolean).join(" — ");
+      return `## ${head || "Acontecimento"}\n${event.description || ""}`.trim();
+    })
+    .join("\n\n");
+}
+
+/** Monta patches de memória a partir do Estúdio (só campos com conteúdo). */
+export function studioToMemoryPatch(data: StudioData): Partial<{
+  characters: string;
+  world: string;
+  continuity: string;
+}> {
+  const patch: Partial<{
+    characters: string;
+    world: string;
+    continuity: string;
+  }> = {};
+  const characters = formatCharactersForMemory(data.characters);
+  const world = formatWorldForMemory(data.world);
+  const continuity = formatTimelineForMemory(data.timeline);
+  if (characters) patch.characters = characters;
+  if (world) patch.world = world;
+  if (continuity) patch.continuity = continuity;
+  return patch;
+}
+
 export function countStudioWords(data: StudioData): number {
   return data.chapters.reduce(
     (sum, chapter) =>

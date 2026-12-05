@@ -7,10 +7,12 @@ import {
   parseBackup,
   readDrafts,
   readProjects,
+  readStudio,
   readToolVersions,
   readToolWorkspace,
   writeDrafts,
   writeProjects,
+  writeStudio,
   writeToolVersions,
   writeToolWorkspace,
   type LetriaBackup,
@@ -111,7 +113,23 @@ function stableStringify(value: unknown) {
 }
 
 function localFingerprint() {
-  return stableStringify([readProjects(), readDrafts(), readToolWorkspace(), readToolVersions()]);
+  return stableStringify([
+    readProjects(),
+    readDrafts(),
+    readToolWorkspace(),
+    readToolVersions(),
+    readStudio(),
+  ]);
+}
+
+function pickNewerStudio(local: LetriaBackup, cloud: LetriaBackup) {
+  const localStudio = local.studio;
+  const cloudStudio = cloud.studio;
+  if (!localStudio) return cloudStudio ?? null;
+  if (!cloudStudio) return localStudio;
+  const localTs = Date.parse(localStudio.updatedAt ?? "") || 0;
+  const cloudTs = Date.parse(cloudStudio.updatedAt ?? "") || 0;
+  return localTs >= cloudTs ? localStudio : cloudStudio;
 }
 
 function mergeBackups(local: LetriaBackup, cloud: LetriaBackup): LetriaBackup {
@@ -127,6 +145,7 @@ function mergeBackups(local: LetriaBackup, cloud: LetriaBackup): LetriaBackup {
     drafts: mergeById(local.drafts, cloud.drafts),
     toolVersions: mergeById(local.toolVersions, cloud.toolVersions),
     toolWorkspace: local.toolWorkspace ?? cloud.toolWorkspace,
+    studio: pickNewerStudio(local, cloud),
   };
 }
 
@@ -137,6 +156,7 @@ function applyBackup(backup: LetriaBackup) {
       writeDrafts(backup.drafts),
       writeToolVersions(backup.toolVersions),
       backup.toolWorkspace ? writeToolWorkspace(backup.toolWorkspace) : true,
+      backup.studio ? writeStudio(backup.studio) : true,
     ];
     return results.every(Boolean);
   });
@@ -426,6 +446,116 @@ export function syncNow() {
   if (!currentUserId) return Promise.resolve();
   const userId = currentUserId;
   return enqueue(() => runSync(userId));
+}
+
+/* ------------------------------------------------------------------ */
+/* Histórico de versões na nuvem (letria_data_history)                  */
+/* ------------------------------------------------------------------ */
+
+export type CloudHistoryEntry = {
+  id: number;
+  savedAt: string;
+  /** Resumo legível: quantos projetos, se tem estúdio, etc. */
+  summary: string;
+};
+
+function summarizeBackupData(raw: unknown): string {
+  const backup = typeof raw === "object" && raw ? (raw as Record<string, unknown>) : {};
+  const projects = Array.isArray(backup.projects) ? backup.projects.length : 0;
+  const hasStudio = Boolean(backup.studio);
+  const drafts = Array.isArray(backup.drafts) ? backup.drafts.length : 0;
+  const parts = [`${projects} projeto${projects === 1 ? "" : "s"}`];
+  if (drafts) parts.push(`${drafts} rascunho${drafts === 1 ? "" : "s"}`);
+  if (hasStudio) parts.push("Estúdio");
+  return parts.join(" · ");
+}
+
+/** Lista até 5 versões anteriores salvas automaticamente na nuvem. */
+export async function listCloudHistory(): Promise<CloudHistoryEntry[]> {
+  const supabase = getSupabase();
+  if (!supabase) return [];
+  const { data: userData } = await supabase.auth.getUser();
+  const user = userData.user;
+  if (!user) return [];
+  const { data, error } = await supabase
+    .from("letria_data_history")
+    .select("id, saved_at, data")
+    .eq("user_id", user.id)
+    .order("saved_at", { ascending: false })
+    .limit(5);
+  if (error || !data) {
+    console.error("Letria: não li o histórico da nuvem.", error?.message);
+    return [];
+  }
+  return data.map((row) => ({
+    id: Number(row.id),
+    savedAt: String(row.saved_at),
+    summary: summarizeBackupData(row.data),
+  }));
+}
+
+/**
+ * Restaura uma versão do histórico sobre os dados locais e dispara sync.
+ * Confirmação fica a cargo da UI.
+ */
+export async function restoreCloudHistory(id: number): Promise<{ ok: boolean; message: string }> {
+  const supabase = getSupabase();
+  if (!supabase) return { ok: false, message: "Conta ou Supabase indisponível." };
+  const { data: userData } = await supabase.auth.getUser();
+  const user = userData.user;
+  if (!user) return { ok: false, message: "Entre na conta para restaurar versões." };
+
+  const { data, error } = await supabase
+    .from("letria_data_history")
+    .select("data")
+    .eq("user_id", user.id)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error || !data?.data) {
+    return { ok: false, message: "Não encontrei essa versão na nuvem." };
+  }
+
+  // O histórico guarda o JSON do backup (ou o payload bruto de letria_data).
+  const raw = data.data;
+  let backup: LetriaBackup | null = null;
+  if (typeof raw === "string") {
+    backup = parseBackup(raw);
+  } else if (raw && typeof raw === "object") {
+    const asRecord = raw as Record<string, unknown>;
+    if (asRecord.format === "letria-backup") {
+      backup = parseBackup(JSON.stringify(raw));
+    } else if (asRecord.data && typeof asRecord.data === "object") {
+      backup = parseBackup(JSON.stringify(asRecord.data));
+    } else {
+      // Payload direto: tenta embrulhar como backup.
+      backup = parseBackup(
+        JSON.stringify({
+          format: "letria-backup",
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          projects: asRecord.projects ?? [],
+          drafts: asRecord.drafts ?? [],
+          toolWorkspace: asRecord.toolWorkspace ?? null,
+          toolVersions: asRecord.toolVersions ?? [],
+          studio: asRecord.studio ?? null,
+        }),
+      );
+    }
+  }
+
+  if (!backup) {
+    return { ok: false, message: "Essa versão está em formato que não consegui ler." };
+  }
+
+  const applied = applyBackup(backup);
+  if (!applied) {
+    return { ok: false, message: "Falha ao aplicar a versão neste aparelho." };
+  }
+  if (currentUserId) {
+    await enqueue(() => runSync(currentUserId!));
+  }
+  return { ok: true, message: "Versão restaurada. Os dados locais foram atualizados." };
 }
 
 /* ------------------------------------------------------------------ */
