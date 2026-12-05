@@ -32,11 +32,16 @@ export function splitStreamError(text: string): { text: string; code: LetriaErro
   };
 }
 
+export type StreamMeta = {
+  rateLimit?: number;
+  rateRemaining?: number;
+};
+
 export async function streamLetria(
   body: unknown,
   onChunk: (text: string) => void,
   signal?: AbortSignal,
-) {
+): Promise<StreamMeta> {
   let res: Response;
   const token = await getAccessToken();
   try {
@@ -64,6 +69,13 @@ export async function streamLetria(
     throw new LetriaClientError(code, payload?.message || undefined);
   }
   if (!res.body) throw new LetriaClientError("MODEL_UNAVAILABLE");
+
+  const rateLimit = Number(res.headers.get("X-RateLimit-Limit") || "");
+  const rateRemaining = Number(res.headers.get("X-RateLimit-Remaining") || "");
+  const meta: StreamMeta = {
+    ...(Number.isFinite(rateLimit) ? { rateLimit } : {}),
+    ...(Number.isFinite(rateRemaining) ? { rateRemaining } : {}),
+  };
 
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -97,4 +109,5 @@ export async function streamLetria(
     onChunk(text);
   }
   if (code) throw new LetriaClientError(code, undefined, received);
+  return meta;
 }
