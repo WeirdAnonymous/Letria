@@ -3,8 +3,11 @@
 // número e corta pelo orçamento de caracteres, mantendo sempre as mensagens mais novas.
 // O que fica de fora continua coberto pelo "Resumo da história" da memória do projeto.
 
+/** Quantas mensagens recentes entram no contexto enviado à Lia. */
 export const CHAT_HISTORY_MAX_MESSAGES = 120;
-export const CHAT_HISTORY_CHAR_BUDGET = 300_000;
+/** Orçamento de caracteres do histórico recente (o que passa disso cai no resumo da memória). */
+export const CHAT_HISTORY_CHAR_BUDGET = 320_000;
+/** Orçamento total dos campos de memória do projeto no prompt. */
 export const MEMORY_CHAR_BUDGET = 240_000;
 
 export type ContextMessage = { role: "user" | "assistant"; content: string };
@@ -68,7 +71,7 @@ export const INTENT_GUIDANCE: Record<Intent, string> = {
   revisar:
     "O autor parece querer revisão: preserve a voz dele, aponte as mudanças principais de forma curta e entregue o texto revisado.",
   planejar:
-    "O autor parece querer planejamento: organize em tópicos claros (capítulos, conflitos, cronologia) e indique pontos em aberto. Se o planejamento for longo (mais de 10 capítulos ou etapas), divida a entrega em blocos numerados de 10 (1–10, 11–20 etc.), mantenha um mapa geral de todos os blocos e não tente comprimir tudo em uma única resposta. Ao atingir o limite de resposta, encerre indicando exatamente qual bloco deve continuar.",
+    "O autor parece querer planejamento: organize em tópicos claros (capítulos, conflitos, cronologia) e indique pontos em aberto.",
   alterar_projeto:
     'O autor parece querer mudar uma informação do projeto: confirme exatamente o que muda e lembre que ele pode usar "Atualizar com a conversa" na memória para registrar.',
 };

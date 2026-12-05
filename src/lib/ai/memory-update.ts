@@ -94,6 +94,18 @@ export function pendingBatches(
   return batches;
 }
 
+/** Quantas mensagens válidas ainda não entraram na memória (a partir do cursor). */
+export function pendingMessageCount(messages: StoredMessage[], cursor: string | undefined) {
+  const valid = messages.filter((m) => !m.error && m.content.trim());
+  if (!cursor) return valid.length;
+  const index = valid.findIndex((m) => m.id === cursor);
+  if (index < 0) return Math.min(valid.length, 20);
+  return Math.max(0, valid.length - index - 1);
+}
+
+/** A partir deste número de mensagens pendentes, sugerimos atualizar a memória. */
+export const MEMORY_UPDATE_THRESHOLD = 12;
+
 /** Texto de um lote: nunca passa de `room` caracteres, mesmo com memória grande. */
 export function batchText(memory: ProjectMemory, batch: StoredMessage[], room: number) {
   const memoryText = formatMemory(fitMemory(memory, Math.floor(room * MEMORY_SHARE)));
