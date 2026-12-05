@@ -404,11 +404,19 @@ function Assistente() {
     }
 
     const visibleBase = options?.visibleBase ?? project.messages;
+    // Remove rodapé de timeout/erro do conteúdo enviado à Lia (mantém o texto parcial útil).
+    const cleanForModel = (role: "user" | "assistant", content: string) => {
+      if (role !== "assistant") return content;
+      return content
+        .replace(/\n\n_A resposta demorou demais[\s\S]*?_$/u, "")
+        .replace(/\n\n_A conexão foi interrompida[\s\S]*?_$/u, "")
+        .trimEnd();
+    };
     const requestHistory = options?.requestHistory ?? [
       ...project.messages
         .slice(1)
         .filter((message) => !message.error)
-        .map(({ role, content }) => ({ role, content })),
+        .map(({ role, content }) => ({ role, content: cleanForModel(role, content) })),
       { role: "user" as const, content: trimmed },
     ];
     const userMessage: StoredMessage = { id: createId(), role: "user", content: trimmed };
