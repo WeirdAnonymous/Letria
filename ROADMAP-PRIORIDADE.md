@@ -9,11 +9,13 @@ Itens da “wishlist genérica de assistente” ficam no fim ou fora do escopo c
 - [x] Contador de mensagens ainda fora da memória na UI
 - [x] Aviso automático quando a memória atrasa (≥ 12 mensagens pendentes)
 - [x] Aviso quando o histórico antigo cai do contexto e o resumo está vazio
-- [x] **Memória semi-automática** — toggle “Automática”; ao passar do limiar (ou resumo vazio com histórico cortado), a Lia atualiza sozinha; desfazer continua disponível
 
 ## Curto prazo (próximas entregas úteis)
 
-1. **IndexedDB para projetos grandes**  
+1. **Memória semi-automática**  
+   Opção “atualizar memória ao fim de cada resposta longa” ou depois de N turnos, com desfazer.
+
+2. **IndexedDB para projetos grandes**  
    Tirar o peso do `localStorage` antes de estourar no navegador.
 
 3. **Estúdio na nuvem**  
