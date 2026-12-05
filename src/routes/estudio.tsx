@@ -1,25 +1,34 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Clock3, FileDown, Globe2, Plus, Save, Sparkles, Trash2, Users } from "lucide-react";
-import { streamLetria, LetriaClientError } from "@/lib/stream-letria";
-import { createId } from "@/lib/local-data";
-import { createDocx } from "@/lib/docx-export";
-import { startStudioCloudSync, type StudioCloudState } from "@/lib/studio-cloud-sync";
-import { getSupabase } from "@/lib/supabase";
-import type { StudioData, Character, Chapter } from "@/lib/studio-types";
+import { useEffect, useMemo, useState } from "react";
+import {
+  BookOpen,
+  Clock3,
+  Download,
+  Globe2,
+  Plus,
+  Save,
+  Sparkles,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { downloadDocx, studioToDocxSections } from "@/lib/export-docx";
+import {
+  createId,
+  hydrateLocalData,
+  readProjects,
+  readStudio,
+  writeProjects,
+  writeStudio,
+} from "@/lib/local-data";
+import {
+  countStudioWords,
+  formatCharactersForMemory,
+  type StudioCharacter,
+  type StudioData,
+} from "@/lib/studio-data";
+import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 
-
-const GUEST_STORAGE_KEY = "letria.studio.v1";
-const storageKeyFor = (userId: string | null) => userId ? `letria.studio.v1:${userId}` : GUEST_STORAGE_KEY;
-const updatedAtKeyFor = (userId: string | null) => userId ? `letria.studio.updatedAt:${userId}` : "letria.studio.updatedAt";
-const initialData: StudioData = {
-  title: "Minha primeira obra",
-  chapters: [{ id: "chapter-first", title: "Capítulo 1", content: "" }],
-  characters: [],
-  world: [],
-  timeline: [],
-};
-type Tab = "manuscript" | "characters" | "relationships" | "world" | "timeline";
+type Tab = "manuscript" | "characters" | "world" | "timeline";
 
 export const Route = createFileRoute("/estudio")({
   head: () => ({
@@ -34,192 +43,110 @@ export const Route = createFileRoute("/estudio")({
   component: Studio,
 });
 
+function patchCharacter(
+  list: StudioCharacter[],
+  id: string,
+  patch: Partial<StudioCharacter>,
+): StudioCharacter[] {
+  return list.map((item) => (item.id === id ? { ...item, ...patch } : item));
+}
+
 function Studio() {
-  const [data, setData] = useState<StudioData>(initialData);
-  const [activeChapterId, setActiveChapterId] = useState(initialData.chapters[0]!.id);
+  const [data, setData] = useState<StudioData | null>(null);
+  const [activeChapterId, setActiveChapterId] = useState("");
   const [tab, setTab] = useState<Tab>("manuscript");
   const [hydrated, setHydrated] = useState(false);
-  const [accountId, setAccountId] = useState<string | null>(null);
-  const [legacyAvailable, setLegacyAvailable] = useState(false);
   const [notice, setNotice] = useState("");
   const [review, setReview] = useState("");
   const [reviewing, setReviewing] = useState(false);
-  const [cloudState, setCloudState] = useState<StudioCloudState>("local");
-  const [cloudMessage, setCloudMessage] = useState("Salvamento automático neste aparelho.");
-  const cloudSyncRef = useRef<{ scheduleSave: () => void; dispose: () => void } | null>(null);
-  const dataRef = useRef<StudioData>(initialData);
-  const lastSavedScope = useRef<string | null>(null);
+
   const activeChapter =
-    data.chapters.find((chapter) => chapter.id === activeChapterId) ?? data.chapters[0];
-  const words = useMemo(
-    () =>
-      data.chapters.reduce(
-        (sum, chapter) =>
-          sum + (chapter.content.trim() ? chapter.content.trim().split(/\s+/).length : 0),
-        0,
-      ),
-    [data.chapters],
-  );
+    data?.chapters.find((chapter) => chapter.id === activeChapterId) ?? data?.chapters[0];
+  const words = useMemo(() => (data ? countStudioWords(data) : 0), [data]);
 
   useEffect(() => {
-    let alive = true;
-    const supabase = getSupabase();
-
-    const activateAccount = (userId: string | null) => {
-      if (!alive) return;
-      setAccountId(userId);
-      const key = storageKeyFor(userId);
-      try {
-        const saved = localStorage.getItem(key);
-        const parsed = saved ? JSON.parse(saved) as Partial<StudioData> : null;
-        const next = parsed ? { ...initialData, ...parsed } as StudioData : initialData;
-        if (!Array.isArray(next.chapters) || next.chapters.length === 0)
-          next.chapters = initialData.chapters;
-        setData(next);
-        setActiveChapterId(next.chapters[0]!.id);
-        // Dados antigos ficam como rascunho local e só entram na conta por ação explícita.
-        setLegacyAvailable(Boolean(userId && !saved && localStorage.getItem(GUEST_STORAGE_KEY)));
-      } catch {
-        setNotice("Não consegui carregar os dados salvos neste navegador.");
-        setData(initialData);
-        setLegacyAvailable(false);
-      }
+    let cancelled = false;
+    void (async () => {
+      await hydrateLocalData();
+      if (cancelled) return;
+      const studio = readStudio();
+      setData(studio);
+      setActiveChapterId(studio.chapters[0]?.id ?? "");
       setHydrated(true);
-    };
-
-    if (!supabase) {
-      activateAccount(null);
-      return () => { alive = false; };
-    }
-
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      window.setTimeout(() => activateAccount(session?.user.id ?? null), 0);
-    });
-    void supabase.auth.getSession().then(({ data, error }) => {
-      if (error) setNotice("Não foi possível verificar a conta. O Estúdio ficará salvo localmente.");
-      activateAccount(data.session?.user.id ?? null);
-    }).catch(() => activateAccount(null));
-
+    })();
     return () => {
-      alive = false;
-      authListener.subscription.unsubscribe();
+      cancelled = true;
     };
   }, []);
 
-
   useEffect(() => {
-    if (!hydrated) return;
-    const sync = startStudioCloudSync(
-      () => dataRef.current,
-      (remote) => {
-        setData(remote);
-        setActiveChapterId(remote.chapters[0]?.id ?? initialData.chapters[0]!.id);
-      },
-      (state, message) => { setCloudState(state); if (message) setCloudMessage(message); },
-    );
-    cloudSyncRef.current = sync;
-    return () => { sync.dispose(); cloudSyncRef.current = null; };
-  }, [hydrated]);
+    if (!hydrated || !data) return;
+    writeStudio(data);
+  }, [data, hydrated]);
 
-  useEffect(() => {
-    dataRef.current = data;
-  }, [data]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      const scope = accountId ?? "guest";
-      localStorage.setItem(storageKeyFor(accountId), JSON.stringify(data));
-      // Ao trocar de conta, grava o cache daquela conta sem marcá-lo como edição nova.
-      // Isso impede que o estado inicial sobrescreva os dados remotos antes do carregamento.
-      if (lastSavedScope.current !== scope) {
-        lastSavedScope.current = scope;
-      } else {
-        localStorage.setItem(updatedAtKeyFor(accountId), String(Date.now()));
-        cloudSyncRef.current?.scheduleSave();
-      }
-    } catch {
-      setNotice(
-        "O armazenamento do navegador está cheio. Exporte ou copie seu texto para evitar perda.",
-      );
-    }
-  }, [data, hydrated, accountId]);
-
-  function updateChapter(patch: Partial<Chapter>) {
-    if (!activeChapter) return;
-    setData((current) => ({
-      ...current,
-      chapters: current.chapters.map((chapter) =>
+  function updateChapter(patch: { title?: string; content?: string }) {
+    if (!activeChapter || !data) return;
+    setData({
+      ...data,
+      chapters: data.chapters.map((chapter) =>
         chapter.id === activeChapter.id ? { ...chapter, ...patch } : chapter,
       ),
-    }));
+    });
   }
 
   function addChapter() {
-    const chapter = { id: createId(), title: `Capítulo ${data.chapters.length + 1}`, content: "" };
-    setData((current) => ({ ...current, chapters: [...current.chapters, chapter] }));
+    if (!data) return;
+    const chapter = {
+      id: createId(),
+      title: `Capítulo ${data.chapters.length + 1}`,
+      content: "",
+    };
+    setData({ ...data, chapters: [...data.chapters, chapter] });
     setActiveChapterId(chapter.id);
     setTab("manuscript");
   }
 
   function addCharacter() {
-    setData((current) => ({
-      ...current,
+    if (!data) return;
+    setData({
+      ...data,
       characters: [
-        ...current.characters,
-        { id: createId(), name: "Novo personagem", age: "", description: "", backstory: "", personality: "", goals: "", voice: "", relationships: "" },
+        ...data.characters,
+        {
+          id: createId(),
+          name: "Novo personagem",
+          age: "",
+          role: "",
+          appearance: "",
+          personality: "",
+          description: "",
+          relationships: "",
+          secrets: "",
+        },
       ],
-    }));
-  }
-  function addWorldNote() {
-    setData((current) => ({
-      ...current,
-      world: [
-        ...current.world,
-        { id: createId(), title: "Novo elemento do universo", content: "" },
-      ],
-    }));
-  }
-  function exportDocx() {
-    const blob = createDocx(data.title || "Minha obra", data.chapters);
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${(data.title || "minha-obra").replace(/[^a-z0-9-_]+/gi, "-")}.docx`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    setNotice("Documento DOCX preparado para exportação.");
+    });
   }
 
-  function importLegacyDraft() {
-    if (!accountId) return;
-    try {
-      const raw = localStorage.getItem(GUEST_STORAGE_KEY);
-      if (!raw) { setLegacyAvailable(false); return; }
-      const parsed = JSON.parse(raw) as Partial<StudioData>;
-      const imported = { ...initialData, ...parsed } as StudioData;
-      if (!Array.isArray(imported.chapters) || imported.chapters.length === 0)
-        imported.chapters = initialData.chapters;
-      setData(imported);
-      setActiveChapterId(imported.chapters[0]!.id);
-      // A cópia passa a pertencer ao cache desta conta; não deve reaparecer no modo visitante.
-      localStorage.removeItem(GUEST_STORAGE_KEY);
-      localStorage.removeItem("letria.studio.updatedAt");
-      setLegacyAvailable(false);
-      setNotice("Rascunho local importado. Aguarde a confirmação de sincronização na nuvem.");
-    } catch {
-      setNotice("Não foi possível importar o rascunho local.");
-    }
+  function addWorldNote() {
+    if (!data) return;
+    setData({
+      ...data,
+      world: [
+        ...data.world,
+        { id: createId(), title: "Novo elemento do universo", content: "" },
+      ],
+    });
   }
 
   function addEvent() {
-    setData((current) => ({
-      ...current,
+    if (!data) return;
+    setData({
+      ...data,
       timeline: [
-        ...current.timeline,
+        ...data.timeline,
         { id: createId(), date: "", title: "Novo acontecimento", description: "" },
       ],
-    }));
+    });
   }
 
   async function reviewChapter() {
@@ -248,13 +175,63 @@ function Studio() {
     }
   }
 
+  function exportDocx() {
+    if (!data) return;
+    downloadDocx(
+      data.title || "obra-letria",
+      data.title || "Obra",
+      studioToDocxSections(data),
+    );
+    setNotice("DOCX baixado. Capítulos e fichas de personagens incluídos.");
+  }
+
+  function syncCharactersToLiaMemory() {
+    if (!data) return;
+    const text = formatCharactersForMemory(data.characters);
+    if (!text.trim()) {
+      setNotice("Não há fichas de personagens para enviar à memória da Lia.");
+      return;
+    }
+    const projects = readProjects();
+    if (!projects.length) {
+      setNotice("Nenhum projeto no Assistente. Abra o Assistente, crie um projeto e tente de novo.");
+      return;
+    }
+    // Atualiza o projeto mais recente (ou o único).
+    const sorted = [...projects].sort(
+      (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+    );
+    const target = sorted[0]!;
+    writeProjects(
+      projects.map((project) =>
+        project.id === target.id
+          ? {
+              ...project,
+              memory: { ...project.memory, characters: text },
+              updatedAt: new Date().toISOString(),
+            }
+          : project,
+      ),
+    );
+    setNotice(
+      `Fichas enviadas para a memória de personagens do projeto “${target.title}” no Assistente.`,
+    );
+  }
+
   const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
     { id: "manuscript", label: "Manuscrito", icon: BookOpen },
     { id: "characters", label: "Personagens", icon: Users },
-    { id: "relationships", label: "Relações", icon: Users },
     { id: "world", label: "Universo", icon: Globe2 },
     { id: "timeline", label: "Cronologia", icon: Clock3 },
   ];
+
+  if (!data) {
+    return (
+      <main className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-muted-foreground">
+        Carregando Estúdio…
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto min-h-[calc(100vh-4rem)] max-w-6xl px-4 py-8">
@@ -263,18 +240,29 @@ function Studio() {
           <p className="text-sm font-medium text-primary">LETRIA · ESTÚDIO</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Seu espaço de criação</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Escreva a obra e mantenha os elementos importantes organizados.
+            Manuscrito, banco de personagens, universo e cronologia — salvos neste aparelho e na
+            conta (quando estiver logada).
           </p>
         </div>
-        <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
-          <span className="font-semibold">{words.toLocaleString("pt-BR")}</span>
-          <span className="text-muted-foreground">
-            {" "}
-            {words === 1 ? "palavra" : "palavras"} · {data.chapters.length}{" "}
-            {data.chapters.length === 1 ? "capítulo" : "capítulos"}
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
+            <span className="font-semibold">{words.toLocaleString("pt-BR")}</span>
+            <span className="text-muted-foreground">
+              {" "}
+              {words === 1 ? "palavra" : "palavras"} · {data.chapters.length}{" "}
+              {data.chapters.length === 1 ? "capítulo" : "capítulos"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={exportDocx}
+            className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+          >
+            <Download className="h-4 w-4" /> Exportar DOCX
+          </button>
         </div>
       </div>
+
       <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center">
         <label className="min-w-0 flex-1">
           <span className="mb-1 block text-xs font-medium text-muted-foreground">
@@ -282,36 +270,25 @@ function Studio() {
           </span>
           <input
             value={data.title}
-            onChange={(event) => setData((current) => ({ ...current, title: event.target.value }))}
+            onChange={(event) => setData({ ...data, title: event.target.value })}
             className="w-full bg-transparent text-xl font-semibold outline-none"
             placeholder="Dê um nome à sua história"
           />
         </label>
-        <div className="flex flex-wrap items-center gap-3">
-          <button onClick={exportDocx} className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-2 text-xs font-medium hover:bg-muted">
-            <FileDown className="h-4 w-4" /> Exportar DOCX
-          </button>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status" aria-live="polite">
-            <Save className="h-4 w-4" />
-            {cloudState === "saving" ? "Sincronizando…" : cloudState === "synced" ? "Salvo na nuvem" : accountId ? "Salvo neste aparelho · aguardando nuvem" : "Modo local · entre para sincronizar"}
-          </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Save className="h-4 w-4" /> Salvamento automático · nuvem com login
         </div>
       </div>
-      {accountId && legacyAvailable && (
-        <div className="mb-3 flex flex-col gap-2 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium">Encontramos um rascunho antigo neste navegador.</p>
-            <p className="text-xs text-muted-foreground">Ele ainda não pertence a esta conta. Importa apenas se reconheceres que é teu.</p>
-          </div>
-          <button onClick={importLegacyDraft} className="rounded-full bg-primary px-4 py-2 text-xs font-medium text-primary-foreground">Importar para esta conta</button>
-        </div>
+
+      {notice && (
+        <p className="mb-4 rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm">{notice}</p>
       )}
-      {cloudMessage && <p className="mb-3 text-xs text-muted-foreground" role="status">{cloudMessage}</p>}
-      {notice && <p role="status" className="mb-4 rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">{notice}</p>}
+
       <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Áreas do estúdio">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
+            type="button"
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
@@ -329,6 +306,7 @@ function Studio() {
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-semibold">Capítulos</h2>
               <button
+                type="button"
                 onClick={addChapter}
                 aria-label="Adicionar capítulo"
                 className="rounded-lg p-2 hover:bg-muted"
@@ -340,6 +318,7 @@ function Studio() {
               {data.chapters.map((chapter, index) => (
                 <button
                   key={chapter.id}
+                  type="button"
                   onClick={() => setActiveChapterId(chapter.id)}
                   className={`rounded-lg px-3 py-2 text-left text-sm ${chapter.id === activeChapter?.id ? "bg-secondary font-medium text-secondary-foreground" : "hover:bg-muted"}`}
                 >
@@ -371,6 +350,7 @@ function Studio() {
                 palavras neste capítulo
               </span>
               <button
+                type="button"
                 onClick={() => void reviewChapter()}
                 disabled={reviewing || !activeChapter?.content.trim()}
                 className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
@@ -391,26 +371,36 @@ function Studio() {
 
       {tab === "characters" && (
         <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-semibold">Personagens</h2>
+              <h2 className="text-xl font-semibold">Banco de personagens</h2>
               <p className="text-sm text-muted-foreground">
-                Registre fichas e características importantes.
+                Fichas separadas. Envie para a memória da Lia quando quiser usar no chat.
               </p>
             </div>
-            <button
-              onClick={addCharacter}
-              className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground"
-            >
-              <Plus className="h-4 w-4" /> Adicionar
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={syncCharactersToLiaMemory}
+                className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+              >
+                <Sparkles className="h-4 w-4" /> Enviar à memória da Lia
+              </button>
+              <button
+                type="button"
+                onClick={addCharacter}
+                className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground"
+              >
+                <Plus className="h-4 w-4" /> Adicionar
+              </button>
+            </div>
           </div>
           {data.characters.length === 0 && (
             <p className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">
               Suas fichas de personagens aparecerão aqui.
             </p>
           )}
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-4">
             {data.characters.map((character) => (
               <article key={character.id} className="rounded-xl border border-border p-4">
                 <div className="mb-3 flex gap-2">
@@ -418,81 +408,143 @@ function Studio() {
                     aria-label="Nome do personagem"
                     value={character.name}
                     onChange={(event) =>
-                      setData((current) => ({
-                        ...current,
-                        characters: current.characters.map((item) =>
-                          item.id === character.id ? { ...item, name: event.target.value } : item,
-                        ),
-                      }))
+                      setData({
+                        ...data,
+                        characters: patchCharacter(data.characters, character.id, {
+                          name: event.target.value,
+                        }),
+                      })
                     }
-                    className="min-w-0 flex-1 bg-transparent font-semibold outline-none"
+                    className="min-w-0 flex-1 bg-transparent text-lg font-semibold outline-none"
+                    placeholder="Nome"
                   />
                   <button
+                    type="button"
                     aria-label="Excluir personagem"
                     onClick={() =>
-                      setData((current) => ({
-                        ...current,
-                        characters: current.characters.filter((item) => item.id !== character.id),
-                      }))
+                      setData({
+                        ...data,
+                        characters: data.characters.filter((item) => item.id !== character.id),
+                      })
                     }
                     className="text-muted-foreground hover:text-destructive"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
-                <label className="mb-2 block text-xs text-muted-foreground">
-                  IDADE DO PERSONAGEM
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={character.age}
-                  onChange={(event) =>
-                    setData((current) => ({
-                      ...current,
-                      characters: current.characters.map((item) =>
-                        item.id === character.id ? { ...item, age: event.target.value } : item,
-                      ),
-                    }))
-                  }
-                  className="mb-3 w-24 rounded-lg border border-border bg-background px-3 py-2 text-sm"
-                />
-                <textarea
-                  value={character.description}
-                  onChange={(event) =>
-                    setData((current) => ({
-                      ...current,
-                      characters: current.characters.map((item) =>
-                        item.id === character.id
-                          ? { ...item, description: event.target.value }
-                          : item,
-                      ),
-                    }))
-                  }
-                  placeholder="Aparência, personalidade, história, relações..."
-                  className="min-h-24 w-full resize-y rounded-lg bg-muted/50 p-3 text-sm outline-none"
-                />
-                <div className="mt-3 grid gap-3">
-                  {([
-                    ["personality", "Personalidade e características", "Traços, qualidades, defeitos, medos e hábitos..."],
-                    ["backstory", "História e passado", "Origem, acontecimentos importantes e segredos..."],
-                    ["goals", "Objetivos e motivações", "O que deseja, o que teme perder e por quê..."],
-                    ["voice", "Voz e maneira de falar", "Vocabulário, ritmo, expressões e maneirismos..."],
-                    ["relationships", "Relações com outros personagens", "Nome do outro personagem — tipo de relação — detalhes e evolução..."],
-                  ] as const).map(([field, label, placeholder]) => (
-                    <label key={field} className="grid gap-1 text-xs font-medium text-muted-foreground">
-                      {label}
-                      <textarea
-                        value={character[field] ?? ""}
-                        onChange={(event) => setData((current) => ({
-                          ...current,
-                          characters: current.characters.map((item) => item.id === character.id ? { ...item, [field]: event.target.value } : item),
-                        }))}
-                        placeholder={placeholder}
-                        className="min-h-20 w-full resize-y rounded-lg bg-muted/50 p-3 text-sm font-normal text-foreground outline-none"
-                      />
-                    </label>
-                  ))}
+                <div className="mb-3 grid gap-3 sm:grid-cols-3">
+                  <label className="text-xs text-muted-foreground">
+                    Papel
+                    <input
+                      value={character.role}
+                      onChange={(event) =>
+                        setData({
+                          ...data,
+                          characters: patchCharacter(data.characters, character.id, {
+                            role: event.target.value,
+                          }),
+                        })
+                      }
+                      placeholder="Protagonista, antagonista…"
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    />
+                  </label>
+                  <label className="text-xs text-muted-foreground">
+                    Idade
+                    <input
+                      value={character.age}
+                      onChange={(event) =>
+                        setData({
+                          ...data,
+                          characters: patchCharacter(data.characters, character.id, {
+                            age: event.target.value,
+                          }),
+                        })
+                      }
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    />
+                  </label>
+                  <label className="text-xs text-muted-foreground">
+                    Aparência
+                    <input
+                      value={character.appearance}
+                      onChange={(event) =>
+                        setData({
+                          ...data,
+                          characters: patchCharacter(data.characters, character.id, {
+                            appearance: event.target.value,
+                          }),
+                        })
+                      }
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    />
+                  </label>
+                </div>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <label className="text-xs text-muted-foreground">
+                    Personalidade
+                    <textarea
+                      value={character.personality}
+                      onChange={(event) =>
+                        setData({
+                          ...data,
+                          characters: patchCharacter(data.characters, character.id, {
+                            personality: event.target.value,
+                          }),
+                        })
+                      }
+                      rows={3}
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    />
+                  </label>
+                  <label className="text-xs text-muted-foreground">
+                    Descrição / história
+                    <textarea
+                      value={character.description}
+                      onChange={(event) =>
+                        setData({
+                          ...data,
+                          characters: patchCharacter(data.characters, character.id, {
+                            description: event.target.value,
+                          }),
+                        })
+                      }
+                      rows={3}
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    />
+                  </label>
+                  <label className="text-xs text-muted-foreground">
+                    Relações
+                    <textarea
+                      value={character.relationships}
+                      onChange={(event) =>
+                        setData({
+                          ...data,
+                          characters: patchCharacter(data.characters, character.id, {
+                            relationships: event.target.value,
+                          }),
+                        })
+                      }
+                      rows={2}
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    />
+                  </label>
+                  <label className="text-xs text-muted-foreground">
+                    Segredos (uso interno)
+                    <textarea
+                      value={character.secrets}
+                      onChange={(event) =>
+                        setData({
+                          ...data,
+                          characters: patchCharacter(data.characters, character.id, {
+                            secrets: event.target.value,
+                          }),
+                        })
+                      }
+                      rows={2}
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    />
+                  </label>
                 </div>
               </article>
             ))}
@@ -500,54 +552,44 @@ function Studio() {
         </section>
       )}
 
-      {tab === "relationships" && (
-        <RelationshipMap characters={data.characters} />
-      )}
-
       {tab === "world" && (
         <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-semibold">Universo da obra</h2>
-              <p className="text-sm text-muted-foreground">
-                Culturas, lugares, espécies, magia, organizações e regras.
-              </p>
+              <h2 className="text-xl font-semibold">Universo</h2>
+              <p className="text-sm text-muted-foreground">Lugares, regras, objetos, facções.</p>
             </div>
             <button
+              type="button"
               onClick={addWorldNote}
               className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground"
             >
               <Plus className="h-4 w-4" /> Adicionar
             </button>
           </div>
-          {data.world.length === 0 && (
-            <p className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">
-              Adicione os elementos que formam o universo da sua história.
-            </p>
-          )}
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3">
             {data.world.map((note) => (
               <article key={note.id} className="rounded-xl border border-border p-4">
-                <div className="mb-3 flex gap-2">
+                <div className="mb-2 flex gap-2">
                   <input
                     value={note.title}
                     onChange={(event) =>
-                      setData((current) => ({
-                        ...current,
-                        world: current.world.map((item) =>
+                      setData({
+                        ...data,
+                        world: data.world.map((item) =>
                           item.id === note.id ? { ...item, title: event.target.value } : item,
                         ),
-                      }))
+                      })
                     }
                     className="min-w-0 flex-1 bg-transparent font-semibold outline-none"
                   />
                   <button
-                    aria-label="Excluir elemento"
+                    type="button"
                     onClick={() =>
-                      setData((current) => ({
-                        ...current,
-                        world: current.world.filter((item) => item.id !== note.id),
-                      }))
+                      setData({
+                        ...data,
+                        world: data.world.filter((item) => item.id !== note.id),
+                      })
                     }
                     className="text-muted-foreground hover:text-destructive"
                   >
@@ -557,15 +599,15 @@ function Studio() {
                 <textarea
                   value={note.content}
                   onChange={(event) =>
-                    setData((current) => ({
-                      ...current,
-                      world: current.world.map((item) =>
+                    setData({
+                      ...data,
+                      world: data.world.map((item) =>
                         item.id === note.id ? { ...item, content: event.target.value } : item,
                       ),
-                    }))
+                    })
                   }
-                  placeholder="Descreva este elemento..."
-                  className="min-h-28 w-full resize-y rounded-lg bg-muted/50 p-3 text-sm outline-none"
+                  rows={4}
+                  className="w-full resize-y bg-transparent text-sm outline-none"
                 />
               </article>
             ))}
@@ -578,144 +620,78 @@ function Studio() {
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-semibold">Cronologia</h2>
-              <p className="text-sm text-muted-foreground">
-                Organize acontecimentos e suas consequências.
-              </p>
+              <p className="text-sm text-muted-foreground">Marcos da história em ordem.</p>
             </div>
             <button
+              type="button"
               onClick={addEvent}
               className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground"
             >
               <Plus className="h-4 w-4" /> Adicionar
             </button>
           </div>
-          {data.timeline.length === 0 && (
-            <p className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">
-              Registre acontecimentos para acompanhar a ordem dos fatos.
-            </p>
-          )}
           <div className="grid gap-3">
             {data.timeline.map((event) => (
-              <article
-                key={event.id}
-                className="grid gap-3 rounded-xl border border-border p-4 md:grid-cols-[150px_1fr_auto]"
-              >
-                <input
-                  aria-label="Data ou período"
-                  value={event.date}
-                  onChange={(e) =>
-                    setData((current) => ({
-                      ...current,
-                      timeline: current.timeline.map((item) =>
-                        item.id === event.id ? { ...item, date: e.target.value } : item,
-                      ),
-                    }))
-                  }
-                  placeholder="Data/período"
-                  className="h-10 rounded-lg bg-muted/50 px-3 text-sm outline-none"
-                />
-                <div className="grid gap-2">
+              <article key={event.id} className="rounded-xl border border-border p-4">
+                <div className="mb-2 flex flex-wrap gap-2">
+                  <input
+                    value={event.date}
+                    onChange={(e) =>
+                      setData({
+                        ...data,
+                        timeline: data.timeline.map((item) =>
+                          item.id === event.id ? { ...item, date: e.target.value } : item,
+                        ),
+                      })
+                    }
+                    placeholder="Data / época"
+                    className="w-40 rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
+                  />
                   <input
                     value={event.title}
                     onChange={(e) =>
-                      setData((current) => ({
-                        ...current,
-                        timeline: current.timeline.map((item) =>
+                      setData({
+                        ...data,
+                        timeline: data.timeline.map((item) =>
                           item.id === event.id ? { ...item, title: e.target.value } : item,
                         ),
-                      }))
+                      })
                     }
-                    placeholder="Acontecimento"
-                    className="bg-transparent font-semibold outline-none"
+                    className="min-w-0 flex-1 bg-transparent font-semibold outline-none"
+                    placeholder="Título do acontecimento"
                   />
-                  <textarea
-                    value={event.description}
-                    onChange={(e) =>
-                      setData((current) => ({
-                        ...current,
-                        timeline: current.timeline.map((item) =>
-                          item.id === event.id ? { ...item, description: e.target.value } : item,
-                        ),
-                      }))
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setData({
+                        ...data,
+                        timeline: data.timeline.filter((item) => item.id !== event.id),
+                      })
                     }
-                    placeholder="Personagens envolvidos, local e consequências..."
-                    className="min-h-16 resize-y rounded-lg bg-muted/50 p-3 text-sm outline-none"
-                  />
+                    className="text-muted-foreground hover:text-destructive"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
-                <button
-                  aria-label="Excluir acontecimento"
-                  onClick={() =>
-                    setData((current) => ({
-                      ...current,
-                      timeline: current.timeline.filter((item) => item.id !== event.id),
-                    }))
+                <textarea
+                  value={event.description}
+                  onChange={(e) =>
+                    setData({
+                      ...data,
+                      timeline: data.timeline.map((item) =>
+                        item.id === event.id ? { ...item, description: e.target.value } : item,
+                      ),
+                    })
                   }
-                  className="text-muted-foreground hover:text-destructive"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                  rows={3}
+                  className="w-full resize-y bg-transparent text-sm outline-none"
+                  placeholder="O que acontece"
+                />
               </article>
             ))}
           </div>
         </section>
       )}
-      {notice && (
-        <p role="status" className="mt-4 rounded-xl bg-muted p-3 text-sm text-muted-foreground">
-          {notice}
-        </p>
-      )}
-      <p className="mt-5 text-xs text-muted-foreground">
-        Esta primeira versão do Estúdio salva os dados neste navegador. A sincronização com a conta,
-        o backup/exportação e a colaboração serão integrados em uma etapa posterior.
-      </p>
     </main>
-  );
-}
-
-
-function RelationshipMap({ characters }: { characters: Character[] }) {
-  const width = 900;
-  const height = 560;
-  const centerX = width / 2;
-  const centerY = height / 2;
-  const radius = Math.min(210, 90 + characters.length * 12);
-  const nodes = characters.map((character, index) => {
-    const angle = (2 * Math.PI * index) / Math.max(characters.length, 1) - Math.PI / 2;
-    return { ...character, x: centerX + radius * Math.cos(angle), y: centerY + radius * Math.sin(angle) };
-  });
-  const edges: { from: (typeof nodes)[number]; to: (typeof nodes)[number]; label: string }[] = [];
-  for (const from of nodes) {
-    const text = from.relationships ?? "";
-    for (const to of nodes) {
-      if (from.id === to.id || !to.name.trim()) continue;
-      if (text.toLocaleLowerCase("pt-BR").includes(to.name.trim().toLocaleLowerCase("pt-BR"))) {
-        const already = edges.some((edge) => edge.from.id === to.id && edge.to.id === from.id);
-        if (!already) edges.push({ from, to, label: "relação registrada" });
-      }
-    }
-  }
-  return (
-    <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-      <div className="mb-4">
-        <h2 className="text-xl font-semibold">Mapa de relacionamentos</h2>
-        <p className="text-sm text-muted-foreground">As conexões são identificadas quando o nome de outro personagem aparece no campo de relações da ficha.</p>
-      </div>
-      {characters.length === 0 ? (
-        <p className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">Adicione personagens para montar o mapa.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-xl bg-muted/30">
-          <svg viewBox={`0 0 ${width} ${height}`} className="h-auto min-w-[620px] w-full" role="img" aria-label="Mapa visual de relacionamentos entre personagens">
-            {edges.map((edge) => <line key={`${edge.from.id}-${edge.to.id}`} x1={edge.from.x} y1={edge.from.y} x2={edge.to.x} y2={edge.to.y} stroke="currentColor" strokeOpacity="0.35" strokeWidth="2" />)}
-            {nodes.map((node) => (
-              <g key={node.id}>
-                <circle cx={node.x} cy={node.y} r="43" fill="hsl(var(--card))" stroke="hsl(var(--primary))" strokeWidth="2" />
-                <text x={node.x} y={node.y + 5} textAnchor="middle" fontSize="12" fill="currentColor">{node.name.length > 13 ? `${node.name.slice(0, 12)}…` : node.name}</text>
-              </g>
-            ))}
-          </svg>
-        </div>
-      )}
-      <p className="mt-3 text-xs text-muted-foreground">{edges.length} conexão(ões) identificada(s). Para criar uma conexão, mencione o nome exato do outro personagem na ficha, em “Relações com outros personagens”.</p>
-    </section>
   );
 }
