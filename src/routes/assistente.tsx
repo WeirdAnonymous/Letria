@@ -213,6 +213,8 @@ function Assistente() {
   const [memoryUndo, setMemoryUndo] = useState<{ projectId: string; memory: ProjectMemory } | null>(
     null,
   );
+  /** Quando ligado, a Lia incorpora a conversa na memória sozinha após respostas longas. */
+  const [autoMemory, setAutoMemory] = useState(true);
   const [storageWarning, setStorageWarning] = useState(false);
   const [copiedId, setCopiedId] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -244,6 +246,14 @@ function Assistente() {
     );
     setProjects(initial);
     setActiveId(initial[0]!.id);
+    try {
+      const stored = window.localStorage.getItem("letria.autoMemory.v1");
+      // Padrão: ligado (memória semi-automática).
+      if (stored === "0" || stored === "false") setAutoMemory(false);
+      else setAutoMemory(true);
+    } catch {
+      setAutoMemory(true);
+    }
     setHydrated(true);
   }, []);
 
@@ -458,7 +468,7 @@ function Assistente() {
               : item,
           ),
         );
-        // Avisa quando a memória está atrasada em relação à conversa (continuidade).
+        // Continuidade: memória semi-automática ou aviso manual.
         const nextMessages: StoredMessage[] = [
           ...visibleBase,
           userMessage,
@@ -469,13 +479,33 @@ function Assistente() {
           requestHistory.map(({ role, content }) => ({ role, content })),
         ).dropped;
         if (pending >= MEMORY_UPDATE_THRESHOLD) {
-          setNotice(
-            `Há ${pending} mensagens ainda fora da memória. Use "Atualizar com a conversa" para a Lia lembrar do que já rolou.`,
-          );
+          if (autoMemory) {
+            void updateMemoryFromChat({
+              auto: true,
+              projectId: project.id,
+              messages: nextMessages,
+              memory: project.memory,
+              memoryCursor: project.memoryCursor,
+            });
+          } else {
+            setNotice(
+              `Há ${pending} mensagens ainda fora da memória. Use "Atualizar com a conversa" ou ligue a memória automática.`,
+            );
+          }
         } else if (historyDropped > 0 && !(project.memory.summary || "").trim()) {
-          setNotice(
-            "Parte do histórico antigo não entrou no contexto e o resumo da memória está vazio. Atualize a memória para manter a continuidade.",
-          );
+          if (autoMemory) {
+            void updateMemoryFromChat({
+              auto: true,
+              projectId: project.id,
+              messages: nextMessages,
+              memory: project.memory,
+              memoryCursor: project.memoryCursor,
+            });
+          } else {
+            setNotice(
+              "Parte do histórico antigo não entrou no contexto e o resumo da memória está vazio. Atualize a memória para manter a continuidade.",
+            );
+          }
         }
       }
     } catch (error) {
@@ -643,25 +673,50 @@ function Assistente() {
     });
   }
 
-  async function updateMemoryFromChat() {
-    if (!activeProject || busy || memoryBusy) return;
-    const project = activeProject;
-    // Processa tudo o que ainda não entrou na memória, em lotes, e não só as últimas mensagens.
+  async function updateMemoryFromChat(opts?: {
+    /** Chamada automática após uma resposta (não exige activeProject no momento). */
+    auto?: boolean;
+    projectId?: string;
+    messages?: StoredMessage[];
+    memory?: ProjectMemory;
+    memoryCursor?: string;
+  }) {
+    const projectId = opts?.projectId ?? activeProject?.id;
+    if (!projectId || memoryBusy) return;
+    // Manual: não roda no meio de uma geração. Auto: pode rodar logo após a resposta.
+    if (!opts?.auto && (busy || !activeProject)) return;
+
+    const messages = opts?.messages ?? activeProject!.messages;
+    const baseMemory = opts?.memory ?? activeProject!.memory;
+    const baseCursor = opts?.memoryCursor ?? activeProject!.memoryCursor;
+    const previousMemory = baseMemory;
+
+    // Processa tudo o que ainda não entrou na memória, em lotes.
     const room = Math.max(1000, MAX_INPUT_CHARS - 60_000);
-    const batches = pendingBatches(project.messages, project.memoryCursor, room, project.memory);
+    const batches = pendingBatches(messages, baseCursor, room, baseMemory);
     if (!batches.length) {
-      setNotice(
-        project.memoryCursor
-          ? "A memória já está em dia com esta conversa."
-          : "Ainda não há conversa para a Lia resumir na memória.",
-      );
+      if (!opts?.auto) {
+        setNotice(
+          baseCursor
+            ? "A memória já está em dia com esta conversa."
+            : "Ainda não há conversa para a Lia resumir na memória.",
+        );
+      }
       return;
     }
 
     setMemoryBusy(true);
-    setNotice(batches.length > 1 ? `Lia lendo a conversa em ${batches.length} partes…` : "");
-    let memory = project.memory;
-    let cursor = project.memoryCursor;
+    setNotice(
+      opts?.auto
+        ? batches.length > 1
+          ? `Memória automática: Lia lendo a conversa em ${batches.length} partes…`
+          : "Memória automática: Lia atualizando o resumo…"
+        : batches.length > 1
+          ? `Lia lendo a conversa em ${batches.length} partes…`
+          : "",
+    );
+    let memory = baseMemory;
+    let cursor = baseCursor;
     let done = 0;
     try {
       for (const batch of batches) {
@@ -676,19 +731,24 @@ function Assistente() {
         cursor = batch[batch.length - 1]?.id ?? cursor;
         done += 1;
       }
-      setMemoryUndo({ projectId: project.id, memory: project.memory });
-      updateProject(project.id, { memory, ...(cursor ? { memoryCursor: cursor } : {}) });
-      setNotice("Memória atualizada pela Lia. Confira os campos; dá para desfazer.");
+      setMemoryUndo({ projectId, memory: previousMemory });
+      updateProject(projectId, { memory, ...(cursor ? { memoryCursor: cursor } : {}) });
+      setNotice(
+        opts?.auto
+          ? "Memória atualizada automaticamente. Confira os campos; dá para desfazer."
+          : "Memória atualizada pela Lia. Confira os campos; dá para desfazer.",
+      );
     } catch (error) {
       if (done > 0) {
-        // Guarda o progresso das partes que deram certo.
-        setMemoryUndo({ projectId: project.id, memory: project.memory });
-        updateProject(project.id, { memory, ...(cursor ? { memoryCursor: cursor } : {}) });
+        setMemoryUndo({ projectId, memory: previousMemory });
+        updateProject(projectId, { memory, ...(cursor ? { memoryCursor: cursor } : {}) });
       }
       setNotice(
         error instanceof LetriaClientError
           ? error.message
-          : "Não consegui atualizar a memória agora. Tente de novo em instantes.",
+          : opts?.auto
+            ? "A memória automática falhou. Você pode tentar pelo botão Atualizar com a conversa."
+            : "Não consegui atualizar a memória agora. Tente de novo em instantes.",
       );
     } finally {
       setMemoryBusy(false);
@@ -1104,6 +1164,31 @@ function Assistente() {
                           <Sparkles className="h-3.5 w-3.5" />
                           {memoryBusy ? "Lia atualizando…" : "Atualizar com a conversa"}
                         </button>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+                          <input
+                            type="checkbox"
+                            className="rounded border-border"
+                            checked={autoMemory}
+                            onChange={(event) => {
+                              const next = event.target.checked;
+                              setAutoMemory(next);
+                              try {
+                                window.localStorage.setItem(
+                                  "letria.autoMemory.v1",
+                                  next ? "1" : "0",
+                                );
+                              } catch {
+                                /* ignore quota */
+                              }
+                              setNotice(
+                                next
+                                  ? "Memória automática ligada: a Lia atualiza o resumo quando a conversa acumular."
+                                  : "Memória automática desligada: use o botão quando quiser incorporar a conversa.",
+                              );
+                            }}
+                          />
+                          Automática
+                        </label>
                         {(() => {
                           const pending = pendingMessageCount(
                             activeProject.messages,
@@ -1140,10 +1225,9 @@ function Assistente() {
                       </div>
                       <p className="text-xs text-muted-foreground sm:col-span-2">
                         Em "Estilo e voz", descreva como narrar e como os personagens falam (por
-                        exemplo: terceira pessoa, falas informais com gírias, tom sombrio). A Lia
-                        recebe estas notas em cada conversa deste projeto. O botão acima incorpora a
-                        conversa no resumo e na continuidade — use com frequência em histórias
-                        longas.
+                        exemplo: terceira pessoa, falas informais com gírias, tom sombrio). Com a
+                        memória automática ligada, a Lia incorpora a conversa no resumo quando
+                        acumulam várias mensagens fora da memória (ainda dá para desfazer).
                       </p>
                     </div>
                   </details>
