@@ -6,6 +6,7 @@ import { TOOLS, type ToolId } from "@/lib/letria-prompts";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 import {
   createId,
+  hydrateLocalData,
   makeSavedDraft,
   MAX_INPUT_CHARS,
   readDrafts,
@@ -51,18 +52,26 @@ function Ferramentas() {
   const [abortController, setAbortController] = useState<AbortController | null>(null);
 
   useEffect(() => {
-    setDrafts(readDrafts());
-    setVersions(readToolVersions());
-    const workspace = readToolWorkspace();
-    if (workspace) {
-      if (Object.prototype.hasOwnProperty.call(TOOLS, workspace.tool)) {
-        setTool(workspace.tool as ToolId);
+    let cancelled = false;
+    void (async () => {
+      await hydrateLocalData();
+      if (cancelled) return;
+      setDrafts(readDrafts());
+      setVersions(readToolVersions());
+      const workspace = readToolWorkspace();
+      if (workspace) {
+        if (Object.prototype.hasOwnProperty.call(TOOLS, workspace.tool)) {
+          setTool(workspace.tool as ToolId);
+        }
+        setText(workspace.text);
+        setInstr(workspace.instructions);
+        setOut(workspace.output);
       }
-      setText(workspace.text);
-      setInstr(workspace.instructions);
-      setOut(workspace.output);
-    }
-    setHydrated(true);
+      setHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
