@@ -22,10 +22,11 @@ import {
 } from "@/lib/local-data";
 import {
   countStudioWords,
-  formatCharactersForMemory,
+  studioToMemoryPatch,
   type StudioCharacter,
   type StudioData,
 } from "@/lib/studio-data";
+import { diffLines, diffStats } from "@/lib/text-diff";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 
 type Tab = "manuscript" | "characters" | "world" | "timeline";
@@ -59,6 +60,7 @@ function Studio() {
   const [notice, setNotice] = useState("");
   const [review, setReview] = useState("");
   const [reviewing, setReviewing] = useState(false);
+  const [compareChapterId, setCompareChapterId] = useState("");
 
   const activeChapter =
     data?.chapters.find((chapter) => chapter.id === activeChapterId) ?? data?.chapters[0];
@@ -185,11 +187,11 @@ function Studio() {
     setNotice("DOCX baixado. Capítulos e fichas de personagens incluídos.");
   }
 
-  function syncCharactersToLiaMemory() {
+  function syncStudioToLiaMemory() {
     if (!data) return;
-    const text = formatCharactersForMemory(data.characters);
-    if (!text.trim()) {
-      setNotice("Não há fichas de personagens para enviar à memória da Lia.");
+    const patch = studioToMemoryPatch(data);
+    if (!Object.keys(patch).length) {
+      setNotice("Não há personagens, universo ou cronologia preenchidos para enviar.");
       return;
     }
     const projects = readProjects();
@@ -197,7 +199,6 @@ function Studio() {
       setNotice("Nenhum projeto no Assistente. Abra o Assistente, crie um projeto e tente de novo.");
       return;
     }
-    // Atualiza o projeto mais recente (ou o único).
     const sorted = [...projects].sort(
       (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
     );
@@ -207,15 +208,20 @@ function Studio() {
         project.id === target.id
           ? {
               ...project,
-              memory: { ...project.memory, characters: text },
+              memory: { ...project.memory, ...patch },
               updatedAt: new Date().toISOString(),
             }
           : project,
       ),
     );
-    setNotice(
-      `Fichas enviadas para a memória de personagens do projeto “${target.title}” no Assistente.`,
-    );
+    const fields = [
+      patch.characters && "personagens",
+      patch.world && "universo",
+      patch.continuity && "continuidade/cronologia",
+    ]
+      .filter(Boolean)
+      .join(", ");
+    setNotice(`Enviado ao projeto “${target.title}”: ${fields}.`);
   }
 
   const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
@@ -365,6 +371,58 @@ function Studio() {
                 <pre className="whitespace-pre-wrap font-sans text-sm leading-6">{review}</pre>
               </div>
             )}
+            <div className="mt-5 rounded-xl border border-border p-4">
+              <h3 className="mb-2 text-sm font-semibold">Diff entre capítulos</h3>
+              <label className="mb-2 block text-xs text-muted-foreground">
+                Comparar o capítulo atual com:
+                <select
+                  value={compareChapterId}
+                  onChange={(event) => setCompareChapterId(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                >
+                  <option value="">Escolha um capítulo…</option>
+                  {data.chapters
+                    .filter((chapter) => chapter.id !== activeChapter?.id)
+                    .map((chapter) => (
+                      <option key={chapter.id} value={chapter.id}>
+                        {chapter.title || "Sem título"}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {compareChapterId && activeChapter && (
+                <div className="mt-2 max-h-48 overflow-y-auto rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-4">
+                  {(() => {
+                    const other = data.chapters.find((c) => c.id === compareChapterId);
+                    if (!other) return null;
+                    const lines = diffLines(other.content, activeChapter.content);
+                    const stats = diffStats(lines);
+                    return (
+                      <>
+                        <p className="mb-1 text-xs text-muted-foreground">
+                          +{stats.added} / −{stats.removed} (atual vs escolhido)
+                        </p>
+                        {lines.slice(0, 100).map((line, i) => (
+                          <div
+                            key={`ch-diff-${i}`}
+                            className={
+                              line.type === "add"
+                                ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+                                : line.type === "del"
+                                  ? "bg-rose-500/15 text-rose-800 dark:text-rose-300"
+                                  : "text-muted-foreground"
+                            }
+                          >
+                            {line.type === "add" ? "+ " : line.type === "del" ? "− " : "  "}
+                            {line.text || " "}
+                          </div>
+                        ))}
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
+            </div>
           </section>
         </div>
       )}
@@ -381,10 +439,10 @@ function Studio() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={syncCharactersToLiaMemory}
+                onClick={syncStudioToLiaMemory}
                 className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
               >
-                <Sparkles className="h-4 w-4" /> Enviar à memória da Lia
+                <Sparkles className="h-4 w-4" /> Enviar Estúdio → memória da Lia
               </button>
               <button
                 type="button"

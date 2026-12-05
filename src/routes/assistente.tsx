@@ -36,11 +36,13 @@ import {
   pendingBatches,
   pendingMessageCount,
 } from "@/lib/ai/memory-update";
+import { diffLines, diffStats } from "@/lib/text-diff";
 import { MODES, type ModeId } from "@/lib/letria-prompts";
 import {
   createBackupSnapshot,
   createId,
   createProject,
+  hydrateLocalData,
   localDateKey,
   MAX_INPUT_CHARS,
   parseBackup,
@@ -215,6 +217,7 @@ function Assistente() {
   );
   /** Quando ligado, a Lia incorpora a conversa na memória sozinha após respostas longas. */
   const [autoMemory, setAutoMemory] = useState(true);
+  const [diffVersionId, setDiffVersionId] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState(false);
   const [copiedId, setCopiedId] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -238,23 +241,30 @@ function Assistente() {
   );
 
   useEffect(() => {
-    const saved = readProjects();
-    const initial = saved.length ? saved : [createProject()];
-    initial.sort(
-      (a, b) =>
-        Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
-    );
-    setProjects(initial);
-    setActiveId(initial[0]!.id);
-    try {
-      const stored = window.localStorage.getItem("letria.autoMemory.v1");
-      // Padrão: ligado (memória semi-automática).
-      if (stored === "0" || stored === "false") setAutoMemory(false);
-      else setAutoMemory(true);
-    } catch {
-      setAutoMemory(true);
-    }
-    setHydrated(true);
+    let cancelled = false;
+    void (async () => {
+      await hydrateLocalData();
+      if (cancelled) return;
+      const saved = readProjects();
+      const initial = saved.length ? saved : [createProject()];
+      initial.sort(
+        (a, b) =>
+          Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+      );
+      setProjects(initial);
+      setActiveId(initial[0]!.id);
+      try {
+        const stored = window.localStorage.getItem("letria.autoMemory.v1");
+        if (stored === "0" || stored === "false") setAutoMemory(false);
+        else setAutoMemory(true);
+      } catch {
+        setAutoMemory(true);
+      }
+      setHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -435,6 +445,7 @@ function Assistente() {
         {
           mode: project.mode,
           creativity: project.creativity,
+          tone: project.tone ?? { formality: 40, verbosity: 55, warmth: 60 },
           messages: fitHistory(requestHistory.map(({ role, content }) => ({ role, content })))
             .messages,
           memory: project.memory,
@@ -1267,7 +1278,44 @@ function Assistente() {
                         </span>
                       </label>
 
-                      <div className="space-y-2">
+                      {(
+                        [
+                          ["formality", "Formalidade", "Informal", "Formal"],
+                          ["verbosity", "Verbosidade", "Curta", "Detalhada"],
+                          ["warmth", "Calor", "Sóbrio", "Acolhedor"],
+                        ] as const
+                      ).map(([key, label, low, high]) => {
+                        const tone = activeProject.tone ?? {
+                          formality: 40,
+                          verbosity: 55,
+                          warmth: 60,
+                        };
+                        return (
+                          <label key={key} className="space-y-2 text-sm sm:col-span-1">
+                            <span className="flex items-center justify-between gap-2 font-medium">
+                              {label}
+                              <span className="text-xs font-normal text-muted-foreground">
+                                {tone[key] < 35 ? low : tone[key] > 70 ? high : "Equilibrado"}
+                              </span>
+                            </span>
+                            <input
+                              type="range"
+                              min="0"
+                              max="100"
+                              value={tone[key]}
+                              onChange={(event) =>
+                                updateProject(activeProject.id, {
+                                  tone: { ...tone, [key]: Number(event.target.value) },
+                                })
+                              }
+                              aria-label={label}
+                              className="w-full accent-primary"
+                            />
+                          </label>
+                        );
+                      })}
+
+                      <div className="space-y-2 sm:col-span-2">
                         <label
                           htmlFor="daily-word-goal"
                           className="flex items-center gap-2 text-sm font-medium"
@@ -1331,27 +1379,73 @@ function Assistente() {
                           As respostas concluídas ficam guardadas aqui para você restaurar depois.
                         </p>
                       ) : (
-                        activeProject.versions.map((version, index) => (
-                          <div
-                            key={version.id}
-                            className="flex items-center gap-2 rounded-lg border border-border p-2"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium">{version.prompt}</p>
-                              <p className="text-xs text-muted-foreground">
-                                Versão {activeProject.versions.length - index} ·{" "}
-                                {new Date(version.createdAt).toLocaleString("pt-BR")}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => restoreVersion(version)}
-                              className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-accent"
+                        activeProject.versions.map((version, index) => {
+                          const lastAssistant = [...activeProject.messages]
+                            .reverse()
+                            .find((m) => m.role === "assistant" && !m.error);
+                          const showingDiff = diffVersionId === version.id;
+                          const lines = showingDiff
+                            ? diffLines(version.content, lastAssistant?.content ?? "")
+                            : [];
+                          const stats = showingDiff ? diffStats(lines) : null;
+                          return (
+                            <div
+                              key={version.id}
+                              className="rounded-lg border border-border p-2"
                             >
-                              Restaurar
-                            </button>
-                          </div>
-                        ))
+                              <div className="flex items-center gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm font-medium">{version.prompt}</p>
+                                  <p className="text-xs text-muted-foreground">
+                                    Versão {activeProject.versions.length - index} ·{" "}
+                                    {new Date(version.createdAt).toLocaleString("pt-BR")}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDiffVersionId(showingDiff ? null : version.id)
+                                  }
+                                  className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-accent"
+                                >
+                                  {showingDiff ? "Fechar diff" : "Diff"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => restoreVersion(version)}
+                                  className="shrink-0 rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-accent"
+                                >
+                                  Restaurar
+                                </button>
+                              </div>
+                              {showingDiff && stats && (
+                                <div className="mt-2 max-h-40 overflow-y-auto rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-4">
+                                  <p className="mb-1 text-xs text-muted-foreground">
+                                    vs resposta atual · +{stats.added} / −{stats.removed}
+                                  </p>
+                                  {lines.slice(0, 80).map((line, i) => (
+                                    <div
+                                      key={`${version.id}-${i}`}
+                                      className={
+                                        line.type === "add"
+                                          ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+                                          : line.type === "del"
+                                            ? "bg-rose-500/15 text-rose-800 dark:text-rose-300"
+                                            : "text-muted-foreground"
+                                      }
+                                    >
+                                      {line.type === "add" ? "+ " : line.type === "del" ? "− " : "  "}
+                                      {line.text || " "}
+                                    </div>
+                                  ))}
+                                  {lines.length > 80 && (
+                                    <p className="mt-1 text-muted-foreground">… (diff truncado)</p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                   </details>
