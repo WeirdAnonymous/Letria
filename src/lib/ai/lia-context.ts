@@ -46,7 +46,7 @@ const INTENT_PATTERNS: [Intent, RegExp][] = [
   ],
   [
     "cena",
-    /\b(escrev\w*|cena|continu\w*|narr\w*|dialogo|capitulo \d+|proximo trecho|descrev\w*)\b/,
+    /\b(escrev\w*|cena|continu\w*|segu(e|ir)|retom\w*|narr\w*|dialogo|capitulo \d+|proximo trecho|descrev\w*|parou no meio|do ponto em que)\b/,
   ],
   [
     "planejar",
@@ -66,12 +66,12 @@ export function detectIntent(text: string): Intent {
 
 export const INTENT_GUIDANCE: Record<Intent, string> = {
   conversar:
-    "O autor parece querer conversar ou tirar uma dúvida: responda de forma breve e calorosa.",
-  cena: "O autor parece querer uma cena ou um trecho de texto: escreva o texto completo, usando as fichas e a continuidade dos personagens envolvidos.",
+    "O autor parece querer conversar ou tirar uma dúvida: responda de forma breve e calorosa. Use o histórico desta conversa se a pergunta for sobre o que já foi dito ou escrito aqui; não peça para colar de novo o que já está nas mensagens.",
+  cena: "O autor parece querer uma cena, um trecho ou CONTINUAR o que já estava sendo escrito: use sua última resposta no histórico como ponto de partida. Se ela tiver sido cortada, retome do último parágrafo/frase sem repetir o que já existe. Escreva o texto completo pedido, com as fichas e a continuidade dos personagens.",
   revisar:
     "O autor parece querer revisão: preserve a voz dele, aponte as mudanças principais de forma curta e entregue o texto revisado.",
   planejar:
-    "O autor parece querer planejamento: organize em tópicos claros (capítulos, conflitos, cronologia) e indique pontos em aberto.",
+    "O autor parece querer planejamento: organize em tópicos claros (capítulos, conflitos, cronologia) e indique pontos em aberto. Se já houver um planejamento no histórico, continue ou ajuste a partir dele em vez de recomeçar do zero.",
   alterar_projeto:
     'O autor parece querer mudar uma informação do projeto: confirme exatamente o que muda e lembre que ele pode usar "Atualizar com a conversa" na memória para registrar.',
 };

@@ -72,19 +72,23 @@ export function buildChatPrompt(input: {
 }) {
   const { messages, dropped } = fitHistory(input.messages);
   const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant")?.content ?? "";
   const intent = detectIntent(lastUser);
   const focus = messages
     .slice(-4)
     .map((m) => m.content)
     .join("\n");
   const modeSafety = input.contentMode === "juvenile" ? JUVENILE_MODE_SAFETY : ADULT_MODE_SAFETY;
+  const historyNote = lastAssistant
+    ? `\nHá respostas suas anteriores nesta conversa (incluindo possivelmente uma cortada no meio). Elas estão nas mensagens do pedido. Ao continuar, retome do fim da sua última fala — não peça ao autor para colar o que você já escreveu.`
+    : "";
   const system = `${LIA_BASE}
 
 ${modeSafety}
 
 ${MODE_RULES[input.mode]}
 ${MODES[input.mode].hint}
-Leitura do pedido atual: ${INTENT_GUIDANCE[intent]}${toneGuidance(input.tone)}${
+Leitura do pedido atual: ${INTENT_GUIDANCE[intent]}${toneGuidance(input.tone)}${historyNote}${
     dropped > 0
       ? `\nMensagens mais antigas desta conversa (${dropped}) não foram enviadas; use o "Resumo da história até agora" da memória para lembrar delas.`
       : ""
