@@ -3,13 +3,16 @@ import { getSupabase } from "@/lib/supabase";
 import {
   clearLocalLetriaData,
   createBackupSnapshot,
+  hydrateLocalData,
   parseBackup,
   readDrafts,
   readProjects,
+  readStudio,
   readToolVersions,
   readToolWorkspace,
   writeDrafts,
   writeProjects,
+  writeStudio,
   writeToolVersions,
   writeToolWorkspace,
   type LetriaBackup,
@@ -110,7 +113,23 @@ function stableStringify(value: unknown) {
 }
 
 function localFingerprint() {
-  return stableStringify([readProjects(), readDrafts(), readToolWorkspace(), readToolVersions()]);
+  return stableStringify([
+    readProjects(),
+    readDrafts(),
+    readToolWorkspace(),
+    readToolVersions(),
+    readStudio(),
+  ]);
+}
+
+function pickNewerStudio(local: LetriaBackup, cloud: LetriaBackup) {
+  const localStudio = local.studio;
+  const cloudStudio = cloud.studio;
+  if (!localStudio) return cloudStudio ?? null;
+  if (!cloudStudio) return localStudio;
+  const localTs = Date.parse(localStudio.updatedAt ?? "") || 0;
+  const cloudTs = Date.parse(cloudStudio.updatedAt ?? "") || 0;
+  return localTs >= cloudTs ? localStudio : cloudStudio;
 }
 
 function mergeBackups(local: LetriaBackup, cloud: LetriaBackup): LetriaBackup {
@@ -126,6 +145,7 @@ function mergeBackups(local: LetriaBackup, cloud: LetriaBackup): LetriaBackup {
     drafts: mergeById(local.drafts, cloud.drafts),
     toolVersions: mergeById(local.toolVersions, cloud.toolVersions),
     toolWorkspace: local.toolWorkspace ?? cloud.toolWorkspace,
+    studio: pickNewerStudio(local, cloud),
   };
 }
 
@@ -136,6 +156,7 @@ function applyBackup(backup: LetriaBackup) {
       writeDrafts(backup.drafts),
       writeToolVersions(backup.toolVersions),
       backup.toolWorkspace ? writeToolWorkspace(backup.toolWorkspace) : true,
+      backup.studio ? writeStudio(backup.studio) : true,
     ];
     return results.every(Boolean);
   });
@@ -404,17 +425,21 @@ let initialized = false;
 export function initCloudSync() {
   if (initialized || typeof window === "undefined") return;
   initialized = true;
-  const supabase = getSupabase();
-  if (!supabase) {
-    setStatus({ ready: true });
-    return;
-  }
-  supabase.auth.onAuthStateChange((event, session) => {
-    if (event === "PASSWORD_RECOVERY") setStatus({ recovery: true });
-    // Adia a chamada: não se deve usar o Supabase de dentro deste callback.
-    window.setTimeout(() => handleUser(session?.user ?? null), 0);
-  });
-  void supabase.auth.getSession().then(({ data }) => handleUser(data.session?.user ?? null));
+  void (async () => {
+    await hydrateLocalData();
+    const supabase = getSupabase();
+    if (!supabase) {
+      setStatus({ ready: true });
+      return;
+    }
+    supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") setStatus({ recovery: true });
+      // Adia a chamada: não se deve usar o Supabase de dentro deste callback.
+      window.setTimeout(() => handleUser(session?.user ?? null), 0);
+    });
+    const { data } = await supabase.auth.getSession();
+    handleUser(data.session?.user ?? null);
+  })();
 }
 
 export function syncNow() {

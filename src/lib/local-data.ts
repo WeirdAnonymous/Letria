@@ -1,7 +1,13 @@
 import { MODES, type ModeId } from "@/lib/letria-prompts";
+import { idbClearAll, idbGet, idbSet } from "@/lib/idb-store";
+import {
+  EMPTY_STUDIO,
+  normalizeStudioData,
+  type StudioData,
+} from "@/lib/studio-data";
 import { markLocalChange } from "@/lib/sync-state";
 
-export const MAX_INPUT_CHARS = 300_000;
+export const MAX_INPUT_CHARS = 200_000;
 export const DAILY_WORD_GOAL_DEFAULT = 500;
 
 const PROJECTS_KEY = "letria.projects.v1";
@@ -92,6 +98,8 @@ export type LetriaBackup = {
   drafts: SavedDraft[];
   toolWorkspace: ToolWorkspace | null;
   toolVersions: ToolVersion[];
+  /** Dados do Estúdio (opcional em backups antigos). */
+  studio?: StudioData | null;
 };
 
 export const EMPTY_MEMORY: ProjectMemory = {
@@ -329,121 +337,49 @@ function normalizeProjects(values: unknown[]): WritingProject[] {
 }
 
 // --------------------------------------------------
-// ARMAZENAMENTO
+// ARMAZENAMENTO (IndexedDB + cache em memória)
+// localStorage só entra como migração legada / fallback pequeno.
 // --------------------------------------------------
 
-function readArray<T>(key: string): T[] {
-  if (typeof window === "undefined") {
-    return [];
-  }
+type DataCache = {
+  projects: WritingProject[] | null;
+  drafts: SavedDraft[] | null;
+  toolVersions: ToolVersion[] | null;
+  toolWorkspace: ToolWorkspace | null | undefined;
+  studio: StudioData | null;
+};
 
+const cache: DataCache = {
+  projects: null,
+  drafts: null,
+  toolVersions: null,
+  toolWorkspace: undefined,
+  studio: null,
+};
+
+const STUDIO_LS_KEY = "letria.studio.v1";
+
+let hydratePromise: Promise<boolean> | null = null;
+let storageReady = false;
+
+function readArrayFromLocalStorage<T>(key: string): T[] {
+  if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(key);
-
     if (!raw) return [];
-
     const value: unknown = JSON.parse(raw);
-
     return Array.isArray(value) ? (value as T[]) : [];
   } catch {
     return [];
   }
 }
 
-function writeStorage(key: string, value: unknown): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
-  try {
-    const json = JSON.stringify(value);
-
-    if (typeof json !== "string") {
-      return false;
-    }
-
-    const current = window.localStorage.getItem(key);
-
-    if (current !== json) {
-      window.localStorage.setItem(key, json);
-      markLocalChange();
-    }
-
-    return true;
-  } catch (error) {
-    console.error(
-      "Letria: erro ao salvar dados locais.",
-      error instanceof Error ? error.name : "unknown",
-    );
-
-    return false;
-  }
-}
-
-// --------------------------------------------------
-// PROJETOS
-// --------------------------------------------------
-
-export function readProjects(): WritingProject[] {
-  return normalizeProjects(readArray<unknown>(PROJECTS_KEY));
-}
-
-export function writeProjects(projects: WritingProject[]): boolean {
-  if (!Array.isArray(projects)) {
-    return false;
-  }
-
-  return writeStorage(PROJECTS_KEY, projects);
-}
-
-// --------------------------------------------------
-// RASCUNHOS
-// --------------------------------------------------
-
-export function readDrafts(): SavedDraft[] {
-  return readArray<unknown>(DRAFTS_KEY).filter(isSavedDraft);
-}
-
-export function writeDrafts(drafts: SavedDraft[]): boolean {
-  if (!Array.isArray(drafts) || !drafts.every(isSavedDraft)) {
-    return false;
-  }
-
-  return writeStorage(DRAFTS_KEY, drafts);
-}
-
-// --------------------------------------------------
-// VERSÕES DAS FERRAMENTAS
-// --------------------------------------------------
-
-export function readToolVersions(): ToolVersion[] {
-  return readArray<unknown>(TOOL_VERSIONS_KEY).filter(isToolVersion);
-}
-
-export function writeToolVersions(versions: ToolVersion[]): boolean {
-  if (!Array.isArray(versions) || !versions.every(isToolVersion)) {
-    return false;
-  }
-
-  return writeStorage(TOOL_VERSIONS_KEY, versions);
-}
-
-// --------------------------------------------------
-// ESPAÇO DE TRABALHO
-// --------------------------------------------------
-
-export function readToolWorkspace(): ToolWorkspace | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
+function readWorkspaceFromLocalStorage(): ToolWorkspace | null {
+  if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(TOOL_WORKSPACE_KEY);
-
     if (!raw) return null;
-
     const value: unknown = JSON.parse(raw);
-
     return isToolWorkspace(value)
       ? {
           tool: value.tool,
@@ -457,12 +393,237 @@ export function readToolWorkspace(): ToolWorkspace | null {
   }
 }
 
-export function writeToolWorkspace(workspace: ToolWorkspace): boolean {
-  if (!isToolWorkspace(workspace)) {
+/** Tenta gravar no localStorage só se o payload for pequeno (preferências / fallback). */
+function tryLocalStorageWrite(key: string, value: unknown): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const json = JSON.stringify(value);
+    if (typeof json !== "string") return false;
+    // Evita estourar a cota: projetos grandes ficam só no IndexedDB.
+    if (json.length > 1_500_000) return false;
+    window.localStorage.setItem(key, json);
+    return true;
+  } catch {
     return false;
   }
+}
 
-  return writeStorage(TOOL_WORKSPACE_KEY, workspace);
+function clearLocalStorageKeys() {
+  if (typeof window === "undefined") return;
+  for (const key of [PROJECTS_KEY, DRAFTS_KEY, TOOL_WORKSPACE_KEY, TOOL_VERSIONS_KEY]) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/**
+ * Carrega dados do IndexedDB (ou migra do localStorage na primeira vez).
+ * Chame uma vez no boot da UI antes de confiar só no cache.
+ */
+export function hydrateLocalData(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (storageReady) return Promise.resolve(true);
+  if (hydratePromise) return hydratePromise;
+
+  hydratePromise = (async () => {
+    try {
+      const [idbProjects, idbDrafts, idbVersions, idbWorkspace, idbStudio] = await Promise.all([
+        idbGet<unknown[]>("projects"),
+        idbGet<unknown[]>("drafts"),
+        idbGet<unknown[]>("toolVersions"),
+        idbGet<ToolWorkspace | null>("toolWorkspace"),
+        idbGet<unknown>("studio"),
+      ]);
+
+      const lsProjects = normalizeProjects(readArrayFromLocalStorage<unknown>(PROJECTS_KEY));
+      const lsDrafts = readArrayFromLocalStorage<unknown>(DRAFTS_KEY).filter(isSavedDraft);
+      const lsVersions = readArrayFromLocalStorage<unknown>(TOOL_VERSIONS_KEY).filter(isToolVersion);
+      const lsWorkspace = readWorkspaceFromLocalStorage();
+      let lsStudio: StudioData | null = null;
+      try {
+        const raw = window.localStorage.getItem(STUDIO_LS_KEY);
+        if (raw) lsStudio = normalizeStudioData(JSON.parse(raw));
+      } catch {
+        lsStudio = null;
+      }
+
+      const projects =
+        idbProjects && Array.isArray(idbProjects) && idbProjects.length
+          ? normalizeProjects(idbProjects)
+          : lsProjects;
+      const drafts =
+        idbDrafts && Array.isArray(idbDrafts) && idbDrafts.length
+          ? idbDrafts.filter(isSavedDraft)
+          : lsDrafts;
+      const toolVersions =
+        idbVersions && Array.isArray(idbVersions) && idbVersions.length
+          ? idbVersions.filter(isToolVersion)
+          : lsVersions;
+      const toolWorkspace =
+        idbWorkspace !== undefined
+          ? idbWorkspace && isToolWorkspace(idbWorkspace)
+            ? idbWorkspace
+            : null
+          : lsWorkspace;
+      const studio = idbStudio ? normalizeStudioData(idbStudio) : lsStudio ?? { ...EMPTY_STUDIO };
+
+      cache.projects = projects;
+      cache.drafts = drafts;
+      cache.toolVersions = toolVersions;
+      cache.toolWorkspace = toolWorkspace;
+      cache.studio = studio;
+
+      // Garante persistência no IDB e remove cópias grandes do localStorage.
+      await Promise.all([
+        idbSet("projects", projects),
+        idbSet("drafts", drafts),
+        idbSet("toolVersions", toolVersions),
+        idbSet("toolWorkspace", toolWorkspace),
+        idbSet("studio", studio),
+      ]);
+      clearLocalStorageKeys();
+      try {
+        window.localStorage.removeItem(STUDIO_LS_KEY);
+      } catch {
+        /* ignore */
+      }
+
+      storageReady = true;
+      return true;
+    } catch (error) {
+      console.error("Letria: falha ao hidratar armazenamento local.", error);
+      // Fallback: pelo menos o que ainda estiver no localStorage.
+      cache.projects = normalizeProjects(readArrayFromLocalStorage<unknown>(PROJECTS_KEY));
+      cache.drafts = readArrayFromLocalStorage<unknown>(DRAFTS_KEY).filter(isSavedDraft);
+      cache.toolVersions = readArrayFromLocalStorage<unknown>(TOOL_VERSIONS_KEY).filter(
+        isToolVersion,
+      );
+      cache.toolWorkspace = readWorkspaceFromLocalStorage();
+      try {
+        const raw = window.localStorage.getItem(STUDIO_LS_KEY);
+        cache.studio = raw ? normalizeStudioData(JSON.parse(raw)) : { ...EMPTY_STUDIO };
+      } catch {
+        cache.studio = { ...EMPTY_STUDIO };
+      }
+      storageReady = true;
+      return false;
+    }
+  })();
+
+  return hydratePromise;
+}
+
+export function isLocalDataReady() {
+  return storageReady;
+}
+
+// --------------------------------------------------
+// PROJETOS
+// --------------------------------------------------
+
+export function readProjects(): WritingProject[] {
+  if (cache.projects) return cache.projects;
+  return normalizeProjects(readArrayFromLocalStorage<unknown>(PROJECTS_KEY));
+}
+
+export function writeProjects(projects: WritingProject[]): boolean {
+  if (!Array.isArray(projects)) return false;
+  cache.projects = projects;
+  markLocalChange();
+  void idbSet("projects", projects).then((ok) => {
+    if (!ok) tryLocalStorageWrite(PROJECTS_KEY, projects);
+  });
+  return true;
+}
+
+// --------------------------------------------------
+// RASCUNHOS
+// --------------------------------------------------
+
+export function readDrafts(): SavedDraft[] {
+  if (cache.drafts) return cache.drafts;
+  return readArrayFromLocalStorage<unknown>(DRAFTS_KEY).filter(isSavedDraft);
+}
+
+export function writeDrafts(drafts: SavedDraft[]): boolean {
+  if (!Array.isArray(drafts) || !drafts.every(isSavedDraft)) return false;
+  cache.drafts = drafts;
+  markLocalChange();
+  void idbSet("drafts", drafts).then((ok) => {
+    if (!ok) tryLocalStorageWrite(DRAFTS_KEY, drafts);
+  });
+  return true;
+}
+
+// --------------------------------------------------
+// VERSÕES DAS FERRAMENTAS
+// --------------------------------------------------
+
+export function readToolVersions(): ToolVersion[] {
+  if (cache.toolVersions) return cache.toolVersions;
+  return readArrayFromLocalStorage<unknown>(TOOL_VERSIONS_KEY).filter(isToolVersion);
+}
+
+export function writeToolVersions(versions: ToolVersion[]): boolean {
+  if (!Array.isArray(versions) || !versions.every(isToolVersion)) return false;
+  cache.toolVersions = versions;
+  markLocalChange();
+  void idbSet("toolVersions", versions).then((ok) => {
+    if (!ok) tryLocalStorageWrite(TOOL_VERSIONS_KEY, versions);
+  });
+  return true;
+}
+
+// --------------------------------------------------
+// ESPAÇO DE TRABALHO
+// --------------------------------------------------
+
+export function readToolWorkspace(): ToolWorkspace | null {
+  if (cache.toolWorkspace !== undefined) return cache.toolWorkspace;
+  return readWorkspaceFromLocalStorage();
+}
+
+export function writeToolWorkspace(workspace: ToolWorkspace): boolean {
+  if (!isToolWorkspace(workspace)) return false;
+  cache.toolWorkspace = workspace;
+  markLocalChange();
+  void idbSet("toolWorkspace", workspace).then((ok) => {
+    if (!ok) tryLocalStorageWrite(TOOL_WORKSPACE_KEY, workspace);
+  });
+  return true;
+}
+
+// --------------------------------------------------
+// ESTÚDIO
+// --------------------------------------------------
+
+export function readStudio(): StudioData {
+  if (cache.studio) return cache.studio;
+  try {
+    if (typeof window !== "undefined") {
+      const raw = window.localStorage.getItem(STUDIO_LS_KEY);
+      if (raw) return normalizeStudioData(JSON.parse(raw));
+    }
+  } catch {
+    /* ignore */
+  }
+  return { ...EMPTY_STUDIO, chapters: [...EMPTY_STUDIO.chapters] };
+}
+
+export function writeStudio(data: StudioData): boolean {
+  const normalized = normalizeStudioData({
+    ...data,
+    updatedAt: new Date().toISOString(),
+  });
+  cache.studio = normalized;
+  markLocalChange();
+  void idbSet("studio", normalized).then((ok) => {
+    if (!ok) tryLocalStorageWrite(STUDIO_LS_KEY, normalized);
+  });
+  return true;
 }
 
 // --------------------------------------------------
@@ -480,6 +641,7 @@ export function createBackupSnapshot(): LetriaBackup {
 
     toolWorkspace: readToolWorkspace(),
     toolVersions: readToolVersions(),
+    studio: readStudio(),
   };
 }
 
@@ -538,6 +700,11 @@ export function parseBackup(text: string): LetriaBackup | null {
       return null;
     }
 
+    const studio =
+      value["studio"] === null || value["studio"] === undefined
+        ? null
+        : normalizeStudioData(value["studio"]);
+
     return {
       format: "letria-backup",
       version: 1,
@@ -548,6 +715,7 @@ export function parseBackup(text: string): LetriaBackup | null {
       drafts,
       toolWorkspace,
       toolVersions: rawVersions,
+      studio,
     };
   } catch {
     return null;
@@ -575,29 +743,26 @@ export function clearLocalLetriaData(): boolean {
     return false;
   }
 
-  const keys = [PROJECTS_KEY, DRAFTS_KEY, TOOL_WORKSPACE_KEY, TOOL_VERSIONS_KEY];
-
-  let changed = false;
-
   try {
-    for (const key of keys) {
-      if (window.localStorage.getItem(key) !== null) {
-        window.localStorage.removeItem(key);
-        changed = true;
-      }
+    cache.projects = [];
+    cache.drafts = [];
+    cache.toolVersions = [];
+    cache.toolWorkspace = null;
+    cache.studio = { ...EMPTY_STUDIO, chapters: [...EMPTY_STUDIO.chapters] };
+    clearLocalStorageKeys();
+    try {
+      window.localStorage.removeItem(STUDIO_LS_KEY);
+    } catch {
+      /* ignore */
     }
-
-    if (changed) {
-      markLocalChange();
-    }
-
+    void idbClearAll();
+    markLocalChange();
     return true;
   } catch (error) {
     console.error(
       "Letria: erro ao limpar dados locais.",
       error instanceof Error ? error.name : "unknown",
     );
-
     return false;
   }
 }
