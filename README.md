@@ -54,14 +54,14 @@ Qualquer provedor compatível com a API de chat completions do OpenAI funciona (
 
 ## Dados e limites
 
-- Projetos, conversas, versões, memória e textos salvos ficam no `localStorage` do navegador e, com conta, são sincronizados com o Supabase (veja abaixo).
+- Projetos, conversas, versões, memória e textos salvos ficam no **IndexedDB** do navegador (com migração automática a partir do `localStorage` antigo) e, com conta, são sincronizados com o Supabase (veja abaixo).
 - Exporte conversas em TXT ou todos os dados num backup JSON. A importação mantém IDs diferentes e, em caso de ID repetido, usa o registro mais recente.
 - Dite e ouça respostas pelo suporte de voz do navegador. A disponibilidade e a qualidade variam conforme navegador e aparelho.
 - Arquivos TXT, DOCX e PDFs com texto selecionável são convertidos localmente no navegador; imagens e PDFs escaneados não têm OCR.
 - Limite diário por conta (com login) ou por IP, guardado no Supabase quando configurado; limite de respostas simultâneas por instância.
 - O campo de texto aceita até 200.000 caracteres.
-- **Estratégia única de contexto** (`src/lib/ai/lia-context.ts`): o navegador envia até 60 mensagens, o servidor aceita as mesmas 60 e corta pelo orçamento de caracteres mantendo as mais novas. O que fica de fora é coberto pelo "Resumo da história até agora" da memória.
-- **Memória em camadas:** histórico completo (no aparelho/nuvem) → resumo progressivo → memória do projeto (estilo, sinopse, universo, personagens, continuidade) → contexto enviado à Lia. "Atualizar com a conversa" processa todas as mensagens ainda não incorporadas, em partes, e lembra até onde já leu.
+- **Estratégia única de contexto** (`src/lib/ai/lia-context.ts`): o navegador envia até 120 mensagens, o servidor aceita as mesmas 120 e corta pelo orçamento de caracteres (320k) mantendo as mais novas. O que fica de fora é coberto pelo "Resumo da história até agora" da memória (orçamento 240k).
+- **Memória em camadas:** histórico completo (no aparelho/nuvem) → resumo progressivo → memória do projeto (estilo, sinopse, universo, personagens, continuidade) → contexto enviado à Lia. "Atualizar com a conversa" processa todas as mensagens ainda não incorporadas, em partes, e lembra até onde já leu. A interface mostra quantas mensagens ainda estão fora da memória e avisa quando passa do limite recomendado.
 - Erros diferenciados: falha de conexão, limite do provedor, modelo incompatível, contexto grande, tempo esgotado, resposta interrompida (o texto parcial é mantido), limite diário, geração simultânea, falha ao salvar.
 
 ## Instruções da Lia
