@@ -54,7 +54,7 @@ Qualquer provedor compatível com a API de chat completions do OpenAI funciona (
 
 ## Dados e limites
 
-- Projetos, conversas, versões, memória e textos salvos ficam no **IndexedDB** do navegador (com migração automática a partir do `localStorage` antigo) e, com conta, são sincronizados com o Supabase (veja abaixo).
+- Projetos, conversas, versões, memória e textos salvos ficam no `localStorage` do navegador e, com conta, são sincronizados com o Supabase (veja abaixo).
 - Exporte conversas em TXT ou todos os dados num backup JSON. A importação mantém IDs diferentes e, em caso de ID repetido, usa o registro mais recente.
 - Dite e ouça respostas pelo suporte de voz do navegador. A disponibilidade e a qualidade variam conforme navegador e aparelho.
 - Arquivos TXT, DOCX e PDFs com texto selecionável são convertidos localmente no navegador; imagens e PDFs escaneados não têm OCR.
