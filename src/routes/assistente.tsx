@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useRef, useState, useEffect } from "react";
 import {
   BookOpen,
@@ -36,6 +36,7 @@ import {
   pendingBatches,
   pendingMessageCount,
 } from "@/lib/ai/memory-update";
+import { estimateTokens } from "@/lib/export-text";
 import { diffLines, diffStats } from "@/lib/text-diff";
 import { MODES, type ModeId } from "@/lib/letria-prompts";
 import {
@@ -48,10 +49,12 @@ import {
   parseBackup,
   readDrafts,
   readProjects,
+  readStudio,
   readToolWorkspace,
   readToolVersions,
   writeDrafts,
   writeProjects,
+  writeStudio,
   writeToolWorkspace,
   writeToolVersions,
   type ProjectMemory,
@@ -333,6 +336,42 @@ function Assistente() {
     setNotice("");
   }
 
+  function sendLastReplyToStudio() {
+    if (!activeProject) return;
+    const last = [...activeProject.messages]
+      .reverse()
+      .find((m) => m.role === "assistant" && m.content.trim() && !m.error);
+    if (!last) {
+      setNotice("Não há resposta da Lia para enviar ao Estúdio.");
+      return;
+    }
+    const studio = readStudio();
+    const chapter = {
+      id: createId(),
+      title: `Da conversa · ${activeProject.title}`.slice(0, 80),
+      content: last.content.replace(/\n\n_A resposta demorou demais[\s\S]*?_$/u, "").trim(),
+    };
+    // Prefere a obra já vinculada a este projeto do Assistente.
+    let work =
+      studio.works.find((w) => w.linkedProjectId === activeProject.id) ??
+      studio.works.find((w) => w.id === studio.activeWorkId) ??
+      studio.works[0]!;
+    work = {
+      ...work,
+      chapters: [...work.chapters, chapter],
+      updatedAt: new Date().toISOString(),
+      linkedProjectId: work.linkedProjectId ?? activeProject.id,
+    };
+    writeStudio({
+      version: 2,
+      activeWorkId: work.id,
+      works: studio.works.map((w) => (w.id === work.id ? work : w)),
+    });
+    setNotice(
+      `Resposta enviada à obra “${work.title}” como capítulo. Abra o Estúdio para editar.`,
+    );
+  }
+
   function exportProject(project: WritingProject) {
     downloadTextFile(
       `${safeFilename(project.title)}.txt`,
@@ -449,7 +488,7 @@ function Assistente() {
     abortRef.current = controller;
     let generated = "";
     try {
-      await streamLetria(
+      const streamMeta = await streamLetria(
         {
           mode: project.mode,
           creativity: project.creativity,
@@ -486,6 +525,18 @@ function Assistente() {
               ? { ...item, versions: [version, ...item.versions].slice(0, 100) }
               : item,
           ),
+        );
+        const inTok = estimateTokens(
+          requestHistory.map((m) => m.content).join("\n") + JSON.stringify(project.memory ?? {}),
+        );
+        const outTok = estimateTokens(generated);
+        const quota =
+          streamMeta.rateRemaining !== undefined && streamMeta.rateLimit !== undefined
+            ? ` · pedidos restantes hoje: ${streamMeta.rateRemaining}/${streamMeta.rateLimit}`
+            : "";
+        // Aviso leve de custo; memória automática pode sobrescrever em seguida.
+        setNotice(
+          `Estimativa ~${(inTok + outTok).toLocaleString("pt-BR")} tokens (entrada ~${inTok.toLocaleString("pt-BR")} + saída ~${outTok.toLocaleString("pt-BR")})${quota}`,
         );
         // Continuidade: memória semi-automática ou aviso manual.
         const nextMessages: StoredMessage[] = [
@@ -851,6 +902,23 @@ function Assistente() {
             {storageWarning ? "Não foi possível salvar os dados" : "Salvo neste navegador"}
             {activeProject ? ` · Modo ${MODES[activeProject.mode].label.toLowerCase()}` : ""}
           </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            disabled={busy || !activeProject}
+            onClick={sendLastReplyToStudio}
+            className="rounded-lg px-2 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+            title="Enviar última resposta da Lia como capítulo no Estúdio"
+          >
+            → Estúdio
+          </button>
+          <Link
+            to="/estudio"
+            className="rounded-lg px-2 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            Abrir Estúdio
+          </Link>
         </div>
       </div>
 

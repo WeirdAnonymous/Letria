@@ -1,19 +1,25 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
   Clock3,
   Download,
+  FileText,
   Globe2,
+  MessageSquare,
   Plus,
   Save,
+  Search,
   Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
 import { downloadDocx, studioToDocxSections } from "@/lib/export-docx";
+import { downloadTextFile, safeFilename, studioToMarkdown } from "@/lib/export-text";
 import {
   createId,
+  createProject,
   hydrateLocalData,
   readProjects,
   readStudio,
@@ -22,9 +28,13 @@ import {
 } from "@/lib/local-data";
 import {
   countStudioWords,
+  createEmptyWork,
+  getActiveWork,
   studioToMemoryPatch,
+  upsertActiveWork,
   type StudioCharacter,
-  type StudioData,
+  type StudioLibrary,
+  type StudioWork,
 } from "@/lib/studio-data";
 import { diffLines, diffStats } from "@/lib/text-diff";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
@@ -53,7 +63,8 @@ function patchCharacter(
 }
 
 function Studio() {
-  const [data, setData] = useState<StudioData | null>(null);
+  const [library, setLibrary] = useState<StudioLibrary | null>(null);
+  const [chatProjects, setChatProjects] = useState<{ id: string; title: string }[]>([]);
   const [activeChapterId, setActiveChapterId] = useState("");
   const [tab, setTab] = useState<Tab>("manuscript");
   const [hydrated, setHydrated] = useState(false);
@@ -61,10 +72,32 @@ function Studio() {
   const [review, setReview] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [compareChapterId, setCompareChapterId] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const data: StudioWork | null = library ? getActiveWork(library) : null;
 
   const activeChapter =
     data?.chapters.find((chapter) => chapter.id === activeChapterId) ?? data?.chapters[0];
   const words = useMemo(() => (data ? countStudioWords(data) : 0), [data]);
+  const searchHits = useMemo(() => {
+    if (!data || !searchQuery.trim()) return [];
+    const q = searchQuery.trim().toLowerCase();
+    const hits: { chapterId: string; title: string; snippet: string }[] = [];
+    for (const chapter of data.chapters) {
+      const hay = `${chapter.title}\n${chapter.content}`.toLowerCase();
+      const idx = hay.indexOf(q);
+      if (idx < 0) continue;
+      const start = Math.max(0, idx - 40);
+      const snippet = (chapter.content || chapter.title).slice(start, start + 120);
+      hits.push({ chapterId: chapter.id, title: chapter.title || "Sem título", snippet });
+    }
+    return hits;
+  }, [data, searchQuery]);
+
+  function updateWork(patch: Partial<StudioWork>) {
+    if (!library) return;
+    setLibrary(upsertActiveWork(library, patch));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -72,8 +105,10 @@ function Studio() {
       await hydrateLocalData();
       if (cancelled) return;
       const studio = readStudio();
-      setData(studio);
-      setActiveChapterId(studio.chapters[0]?.id ?? "");
+      setLibrary(studio);
+      const work = getActiveWork(studio);
+      setActiveChapterId(work.chapters[0]?.id ?? "");
+      setChatProjects(readProjects().map((p) => ({ id: p.id, title: p.title })));
       setHydrated(true);
     })();
     return () => {
@@ -82,14 +117,69 @@ function Studio() {
   }, []);
 
   useEffect(() => {
-    if (!hydrated || !data) return;
-    writeStudio(data);
-  }, [data, hydrated]);
+    if (!hydrated || !library) return;
+    writeStudio(library);
+  }, [library, hydrated]);
+
+  function selectWork(workId: string) {
+    if (!library) return;
+    const work = library.works.find((w) => w.id === workId);
+    if (!work) return;
+    setLibrary({ ...library, activeWorkId: workId });
+    setActiveChapterId(work.chapters[0]?.id ?? "");
+    setReview("");
+    setCompareChapterId("");
+    setTab("manuscript");
+  }
+
+  function addWork() {
+    if (!library) return;
+    const work = createEmptyWork(`Nova obra ${library.works.length + 1}`);
+    setLibrary({
+      version: 2,
+      works: [work, ...library.works],
+      activeWorkId: work.id,
+    });
+    setActiveChapterId(work.chapters[0]?.id ?? "");
+    setNotice("Nova obra criada. Vincule um projeto do Assistente para a memória ficar ligada.");
+  }
+
+  function deleteActiveWork() {
+    if (!library || !data) return;
+    if (library.works.length <= 1) {
+      setNotice("Precisa restar pelo menos uma obra no Estúdio.");
+      return;
+    }
+    if (!window.confirm(`Excluir a obra “${data.title}”? Capítulos e fichas desta obra serão apagados.`)) {
+      return;
+    }
+    const works = library.works.filter((w) => w.id !== data.id);
+    setLibrary({ version: 2, works, activeWorkId: works[0]!.id });
+    setActiveChapterId(works[0]!.chapters[0]?.id ?? "");
+  }
+
+  function linkProject(projectId: string) {
+    updateWork({ linkedProjectId: projectId || undefined });
+    setNotice(
+      projectId
+        ? "Obra vinculada ao projeto do Assistente. A memória da Lia usará esse projeto."
+        : "Vínculo com o Assistente removido.",
+    );
+  }
+
+  function createAndLinkProject() {
+    if (!data) return;
+    const project = createProject(data.title || "Nova história");
+    const projects = readProjects();
+    writeProjects([project, ...projects]);
+    setChatProjects([{ id: project.id, title: project.title }, ...chatProjects]);
+    updateWork({ linkedProjectId: project.id });
+    setNotice(`Projeto “${project.title}” criado no Assistente e vinculado a esta obra.`);
+  }
 
   function updateChapter(patch: { title?: string; content?: string }) {
     if (!activeChapter || !data) return;
-    setData({
-      ...data,
+    updateWork({
       chapters: data.chapters.map((chapter) =>
         chapter.id === activeChapter.id ? { ...chapter, ...patch } : chapter,
       ),
@@ -103,15 +193,14 @@ function Studio() {
       title: `Capítulo ${data.chapters.length + 1}`,
       content: "",
     };
-    setData({ ...data, chapters: [...data.chapters, chapter] });
+    updateWork({ chapters: [...data.chapters, chapter] });
     setActiveChapterId(chapter.id);
     setTab("manuscript");
   }
 
   function addCharacter() {
     if (!data) return;
-    setData({
-      ...data,
+    updateWork({
       characters: [
         ...data.characters,
         {
@@ -131,19 +220,14 @@ function Studio() {
 
   function addWorldNote() {
     if (!data) return;
-    setData({
-      ...data,
-      world: [
-        ...data.world,
-        { id: createId(), title: "Novo elemento do universo", content: "" },
-      ],
+    updateWork({
+      world: [...data.world, { id: createId(), title: "Novo elemento do universo", content: "" }],
     });
   }
 
   function addEvent() {
     if (!data) return;
-    setData({
-      ...data,
+    updateWork({
       timeline: [
         ...data.timeline,
         { id: createId(), date: "", title: "Novo acontecimento", description: "" },
@@ -187,6 +271,29 @@ function Studio() {
     setNotice("DOCX baixado. Capítulos e fichas de personagens incluídos.");
   }
 
+  function exportMarkdown() {
+    if (!data) return;
+    const md = studioToMarkdown(data);
+    downloadTextFile(`${safeFilename(data.title, "obra")}.md`, md, "text/markdown;charset=utf-8");
+    setNotice("Markdown da obra baixado.");
+  }
+
+  function exportCurrentChapter() {
+    if (!activeChapter) return;
+    const title = activeChapter.title || "capitulo";
+    const md = `# ${title}\n\n${activeChapter.content || ""}\n`;
+    downloadTextFile(`${safeFilename(title, "capitulo")}.md`, md, "text/markdown;charset=utf-8");
+    setNotice(`Capítulo “${title}” exportado em Markdown.`);
+  }
+
+  function exportCurrentChapterDocx() {
+    if (!activeChapter || !data) return;
+    downloadDocx(activeChapter.title || "capitulo", activeChapter.title || "Capítulo", [
+      { heading: activeChapter.title || "Capítulo", body: activeChapter.content || "" },
+    ]);
+    setNotice("Capítulo exportado em DOCX.");
+  }
+
   function syncStudioToLiaMemory() {
     if (!data) return;
     const patch = studioToMemoryPatch(data);
@@ -196,16 +303,21 @@ function Studio() {
     }
     const projects = readProjects();
     if (!projects.length) {
-      setNotice("Nenhum projeto no Assistente. Abra o Assistente, crie um projeto e tente de novo.");
+      setNotice("Nenhum projeto no Assistente. Crie e vincule um projeto a esta obra.");
       return;
     }
-    const sorted = [...projects].sort(
-      (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
-    );
-    const target = sorted[0]!;
+    let target = data.linkedProjectId
+      ? projects.find((p) => p.id === data.linkedProjectId)
+      : undefined;
+    if (!target) {
+      setNotice(
+        "Esta obra não está vinculada a um projeto do Assistente. Escolha o vínculo acima ou crie um projeto.",
+      );
+      return;
+    }
     writeProjects(
       projects.map((project) =>
-        project.id === target.id
+        project.id === target!.id
           ? {
               ...project,
               memory: { ...project.memory, ...patch },
@@ -221,7 +333,7 @@ function Studio() {
     ]
       .filter(Boolean)
       .join(", ");
-    setNotice(`Enviado ao projeto “${target.title}”: ${fields}.`);
+    setNotice(`Enviado ao projeto vinculado “${target.title}”: ${fields}.`);
   }
 
   const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
@@ -231,7 +343,7 @@ function Studio() {
     { id: "timeline", label: "Cronologia", icon: Clock3 },
   ];
 
-  if (!data) {
+  if (!library || !data) {
     return (
       <main className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-muted-foreground">
         Carregando Estúdio…
@@ -259,12 +371,119 @@ function Studio() {
               {data.chapters.length === 1 ? "capítulo" : "capítulos"}
             </span>
           </div>
+          <Link
+            to="/assistente"
+            className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+          >
+            <MessageSquare className="h-4 w-4" /> Assistente
+          </Link>
+          <button
+            type="button"
+            onClick={exportMarkdown}
+            className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+          >
+            <FileText className="h-4 w-4" /> Markdown
+          </button>
           <button
             type="button"
             onClick={exportDocx}
             className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
           >
-            <Download className="h-4 w-4" /> Exportar DOCX
+            <Download className="h-4 w-4" /> DOCX
+          </button>
+        </div>
+      </div>
+
+      <div className="mb-4">
+        <label className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <input
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Buscar no manuscrito…"
+            className="min-w-0 flex-1 bg-transparent outline-none"
+          />
+        </label>
+        {searchQuery.trim() && (
+          <div className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-xl border border-border bg-card p-2 text-sm">
+            {searchHits.length === 0 ? (
+              <p className="px-2 py-1 text-muted-foreground">Nada encontrado.</p>
+            ) : (
+              searchHits.map((hit) => (
+                <button
+                  key={hit.chapterId}
+                  type="button"
+                  onClick={() => {
+                    setActiveChapterId(hit.chapterId);
+                    setTab("manuscript");
+                    setSearchQuery("");
+                  }}
+                  className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-muted"
+                >
+                  <span className="font-medium">{hit.title}</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                    …{hit.snippet}…
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="mb-4 rounded-2xl border border-border bg-card p-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-[12rem] flex-1 text-xs text-muted-foreground">
+            OBRA ATIVA
+            <select
+              value={library!.activeWorkId}
+              onChange={(event) => selectWork(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+            >
+              {library!.works.map((work) => (
+                <option key={work.id} value={work.id}>
+                  {work.title || "Sem título"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={addWork}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-medium hover:bg-muted"
+          >
+            <Plus className="h-3.5 w-3.5" /> Nova obra
+          </button>
+          <button
+            type="button"
+            onClick={deleteActiveWork}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-destructive"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Excluir obra
+          </button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="min-w-[12rem] flex-1 text-xs text-muted-foreground">
+            PROJETO DO ASSISTENTE (MEMÓRIA)
+            <select
+              value={data.linkedProjectId ?? ""}
+              onChange={(event) => linkProject(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+            >
+              <option value="">Sem vínculo</option>
+              {chatProjects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={createAndLinkProject}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-medium hover:bg-muted"
+          >
+            Criar projeto e vincular
           </button>
         </div>
       </div>
@@ -276,7 +495,7 @@ function Studio() {
           </span>
           <input
             value={data.title}
-            onChange={(event) => setData({ ...data, title: event.target.value })}
+            onChange={(event) => updateWork({ title: event.target.value })}
             className="w-full bg-transparent text-xl font-semibold outline-none"
             placeholder="Dê um nome à sua história"
           />
@@ -355,15 +574,31 @@ function Studio() {
                 ).toLocaleString("pt-BR")}{" "}
                 palavras neste capítulo
               </span>
-              <button
-                type="button"
-                onClick={() => void reviewChapter()}
-                disabled={reviewing || !activeChapter?.content.trim()}
-                className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
-              >
-                <Sparkles className="h-4 w-4" />
-                {reviewing ? "Analisando..." : "Revisar com a Lia"}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={exportCurrentChapter}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                >
+                  <FileText className="h-3.5 w-3.5" /> Cap. MD
+                </button>
+                <button
+                  type="button"
+                  onClick={exportCurrentChapterDocx}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                >
+                  <Download className="h-3.5 w-3.5" /> Cap. DOCX
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void reviewChapter()}
+                  disabled={reviewing || !activeChapter?.content.trim()}
+                  className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
+                >
+                  <Sparkles className="h-4 w-4" />
+                  {reviewing ? "Analisando..." : "Revisar com a Lia"}
+                </button>
+              </div>
             </div>
             {review && (
               <div className="mt-5 rounded-xl bg-muted/60 p-4">
@@ -466,8 +701,7 @@ function Studio() {
                     aria-label="Nome do personagem"
                     value={character.name}
                     onChange={(event) =>
-                      setData({
-                        ...data,
+                      updateWork({
                         characters: patchCharacter(data.characters, character.id, {
                           name: event.target.value,
                         }),
@@ -480,8 +714,7 @@ function Studio() {
                     type="button"
                     aria-label="Excluir personagem"
                     onClick={() =>
-                      setData({
-                        ...data,
+                      updateWork({
                         characters: data.characters.filter((item) => item.id !== character.id),
                       })
                     }
@@ -496,9 +729,7 @@ function Studio() {
                     <input
                       value={character.role}
                       onChange={(event) =>
-                        setData({
-                          ...data,
-                          characters: patchCharacter(data.characters, character.id, {
+                        updateWork({characters: patchCharacter(data.characters, character.id, {
                             role: event.target.value,
                           }),
                         })
@@ -512,9 +743,7 @@ function Studio() {
                     <input
                       value={character.age}
                       onChange={(event) =>
-                        setData({
-                          ...data,
-                          characters: patchCharacter(data.characters, character.id, {
+                        updateWork({characters: patchCharacter(data.characters, character.id, {
                             age: event.target.value,
                           }),
                         })
@@ -527,9 +756,7 @@ function Studio() {
                     <input
                       value={character.appearance}
                       onChange={(event) =>
-                        setData({
-                          ...data,
-                          characters: patchCharacter(data.characters, character.id, {
+                        updateWork({characters: patchCharacter(data.characters, character.id, {
                             appearance: event.target.value,
                           }),
                         })
@@ -544,9 +771,7 @@ function Studio() {
                     <textarea
                       value={character.personality}
                       onChange={(event) =>
-                        setData({
-                          ...data,
-                          characters: patchCharacter(data.characters, character.id, {
+                        updateWork({characters: patchCharacter(data.characters, character.id, {
                             personality: event.target.value,
                           }),
                         })
@@ -560,9 +785,7 @@ function Studio() {
                     <textarea
                       value={character.description}
                       onChange={(event) =>
-                        setData({
-                          ...data,
-                          characters: patchCharacter(data.characters, character.id, {
+                        updateWork({characters: patchCharacter(data.characters, character.id, {
                             description: event.target.value,
                           }),
                         })
@@ -576,9 +799,7 @@ function Studio() {
                     <textarea
                       value={character.relationships}
                       onChange={(event) =>
-                        setData({
-                          ...data,
-                          characters: patchCharacter(data.characters, character.id, {
+                        updateWork({characters: patchCharacter(data.characters, character.id, {
                             relationships: event.target.value,
                           }),
                         })
@@ -592,9 +813,7 @@ function Studio() {
                     <textarea
                       value={character.secrets}
                       onChange={(event) =>
-                        setData({
-                          ...data,
-                          characters: patchCharacter(data.characters, character.id, {
+                        updateWork({characters: patchCharacter(data.characters, character.id, {
                             secrets: event.target.value,
                           }),
                         })
@@ -632,8 +851,7 @@ function Studio() {
                   <input
                     value={note.title}
                     onChange={(event) =>
-                      setData({
-                        ...data,
+                      updateWork({
                         world: data.world.map((item) =>
                           item.id === note.id ? { ...item, title: event.target.value } : item,
                         ),
@@ -644,8 +862,7 @@ function Studio() {
                   <button
                     type="button"
                     onClick={() =>
-                      setData({
-                        ...data,
+                      updateWork({
                         world: data.world.filter((item) => item.id !== note.id),
                       })
                     }
@@ -657,8 +874,7 @@ function Studio() {
                 <textarea
                   value={note.content}
                   onChange={(event) =>
-                    setData({
-                      ...data,
+                    updateWork({
                       world: data.world.map((item) =>
                         item.id === note.id ? { ...item, content: event.target.value } : item,
                       ),
@@ -695,8 +911,7 @@ function Studio() {
                   <input
                     value={event.date}
                     onChange={(e) =>
-                      setData({
-                        ...data,
+                      updateWork({
                         timeline: data.timeline.map((item) =>
                           item.id === event.id ? { ...item, date: e.target.value } : item,
                         ),
@@ -708,8 +923,7 @@ function Studio() {
                   <input
                     value={event.title}
                     onChange={(e) =>
-                      setData({
-                        ...data,
+                      updateWork({
                         timeline: data.timeline.map((item) =>
                           item.id === event.id ? { ...item, title: e.target.value } : item,
                         ),
@@ -721,8 +935,7 @@ function Studio() {
                   <button
                     type="button"
                     onClick={() =>
-                      setData({
-                        ...data,
+                      updateWork({
                         timeline: data.timeline.filter((item) => item.id !== event.id),
                       })
                     }
@@ -734,8 +947,7 @@ function Studio() {
                 <textarea
                   value={event.description}
                   onChange={(e) =>
-                    setData({
-                      ...data,
+                    updateWork({
                       timeline: data.timeline.map((item) =>
                         item.id === event.id ? { ...item, description: e.target.value } : item,
                       ),
