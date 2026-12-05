@@ -41,7 +41,6 @@ import {
   createBackupSnapshot,
   createId,
   createProject,
-  hydrateLocalData,
   localDateKey,
   MAX_INPUT_CHARS,
   parseBackup,
@@ -239,30 +238,23 @@ function Assistente() {
   );
 
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      await hydrateLocalData();
-      if (cancelled) return;
-      const saved = readProjects();
-      const initial = saved.length ? saved : [createProject()];
-      initial.sort(
-        (a, b) =>
-          Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
-      );
-      setProjects(initial);
-      setActiveId(initial[0]!.id);
-      try {
-        const stored = window.localStorage.getItem("letria.autoMemory.v1");
-        if (stored === "0" || stored === "false") setAutoMemory(false);
-        else setAutoMemory(true);
-      } catch {
-        setAutoMemory(true);
-      }
-      setHydrated(true);
-    })();
-    return () => {
-      cancelled = true;
-    };
+    const saved = readProjects();
+    const initial = saved.length ? saved : [createProject()];
+    initial.sort(
+      (a, b) =>
+        Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+    );
+    setProjects(initial);
+    setActiveId(initial[0]!.id);
+    try {
+      const stored = window.localStorage.getItem("letria.autoMemory.v1");
+      // Padrão: ligado (memória semi-automática).
+      if (stored === "0" || stored === "false") setAutoMemory(false);
+      else setAutoMemory(true);
+    } catch {
+      setAutoMemory(true);
+    }
+    setHydrated(true);
   }, []);
 
   useEffect(() => {
