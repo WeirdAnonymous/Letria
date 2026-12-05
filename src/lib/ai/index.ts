@@ -31,11 +31,44 @@ REGRAS OBRIGATÓRIAS NESTA FERRAMENTA:
 
 ${LIA_SAFETY}`;
 
+function toneGuidance(tone?: { formality?: number; verbosity?: number; warmth?: number }) {
+  if (!tone) return "";
+  const formality = Number.isFinite(tone.formality) ? Number(tone.formality) : 40;
+  const verbosity = Number.isFinite(tone.verbosity) ? Number(tone.verbosity) : 55;
+  const warmth = Number.isFinite(tone.warmth) ? Number(tone.warmth) : 60;
+  const formal =
+    formality < 35
+      ? "linguagem informal e natural"
+      : formality > 70
+        ? "linguagem mais formal e cuidada"
+        : "linguagem equilibrada, nem excessivamente formal nem gíria demais";
+  const length =
+    verbosity < 35
+      ? "prefira respostas mais curtas e diretas"
+      : verbosity > 70
+        ? "pode desenvolver com mais detalhe e exemplos quando ajudar"
+        : "tamanho moderado, sem enrolação nem corte seco";
+  const heat =
+    warmth < 35
+      ? "tom mais sóbrio e objetivo"
+      : warmth > 70
+        ? "tom acolhedor e próximo, sem infantilizar"
+        : "tom amigável e profissional";
+  return `
+
+TOM DESEJADO PELO AUTOR NESTE PROJETO:
+- Formalidade (${formality}/100): ${formal}.
+- Verbosidade (${verbosity}/100): ${length}.
+- Calor (${warmth}/100): ${heat}.
+Ajuste só o estilo; não ignore fatos da memória nem as regras de segurança.`;
+}
+
 export function buildChatPrompt(input: {
   mode: ModeId;
   contentMode?: "juvenile" | "adult";
   messages: ContextMessage[];
   memory?: Partial<ProjectMemory> | undefined;
+  tone?: { formality?: number; verbosity?: number; warmth?: number };
 }) {
   const { messages, dropped } = fitHistory(input.messages);
   const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
@@ -51,7 +84,7 @@ ${modeSafety}
 
 ${MODE_RULES[input.mode]}
 ${MODES[input.mode].hint}
-Leitura do pedido atual: ${INTENT_GUIDANCE[intent]}${
+Leitura do pedido atual: ${INTENT_GUIDANCE[intent]}${toneGuidance(input.tone)}${
     dropped > 0
       ? `\nMensagens mais antigas desta conversa (${dropped}) não foram enviadas; use o "Resumo da história até agora" da memória para lembrar delas.`
       : ""
