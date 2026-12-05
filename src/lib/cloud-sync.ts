@@ -26,6 +26,7 @@ import {
   runApplyingRemote,
   writeSyncState,
 } from "@/lib/sync-state";
+import { mergeStudioLibraries, normalizeStudioLibrary } from "@/lib/studio-data";
 
 /* ------------------------------------------------------------------ */
 /* Estado visível para a interface                                     */
@@ -93,11 +94,21 @@ function isPristineProject(project: WritingProject) {
 }
 
 function hasLocalData() {
+  const studio = readStudio();
+  const hasStudioContent = studio.works.some(
+    (work) =>
+      work.chapters.some((c) => c.content.trim()) ||
+      work.characters.length > 0 ||
+      work.world.length > 0 ||
+      work.timeline.length > 0 ||
+      (work.title && work.title !== "Minha primeira obra"),
+  );
   return (
     readProjects().some((project) => !isPristineProject(project)) ||
     readDrafts().length > 0 ||
     readToolVersions().length > 0 ||
-    Boolean(readToolWorkspace()?.text.trim())
+    Boolean(readToolWorkspace()?.text.trim()) ||
+    hasStudioContent
   );
 }
 
@@ -125,11 +136,12 @@ function localFingerprint() {
 function pickNewerStudio(local: LetriaBackup, cloud: LetriaBackup) {
   const localStudio = local.studio;
   const cloudStudio = cloud.studio;
-  if (!localStudio) return cloudStudio ?? null;
-  if (!cloudStudio) return localStudio;
-  const localTs = Date.parse(localStudio.updatedAt ?? "") || 0;
-  const cloudTs = Date.parse(cloudStudio.updatedAt ?? "") || 0;
-  return localTs >= cloudTs ? localStudio : cloudStudio;
+  if (!localStudio) return cloudStudio ? normalizeStudioLibrary(cloudStudio) : null;
+  if (!cloudStudio) return normalizeStudioLibrary(localStudio);
+  return mergeStudioLibraries(
+    normalizeStudioLibrary(localStudio),
+    normalizeStudioLibrary(cloudStudio),
+  );
 }
 
 function mergeBackups(local: LetriaBackup, cloud: LetriaBackup): LetriaBackup {

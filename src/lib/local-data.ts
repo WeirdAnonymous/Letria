@@ -1,9 +1,9 @@
 import { MODES, type ModeId } from "@/lib/letria-prompts";
 import { idbClearAll, idbGet, idbSet } from "@/lib/idb-store";
 import {
-  EMPTY_STUDIO,
-  normalizeStudioData,
-  type StudioData,
+  createEmptyLibrary,
+  normalizeStudioLibrary,
+  type StudioLibrary,
 } from "@/lib/studio-data";
 import { markLocalChange } from "@/lib/sync-state";
 
@@ -115,8 +115,8 @@ export type LetriaBackup = {
   drafts: SavedDraft[];
   toolWorkspace: ToolWorkspace | null;
   toolVersions: ToolVersion[];
-  /** Dados do Estúdio (opcional em backups antigos). */
-  studio?: StudioData | null;
+  /** Biblioteca do Estúdio (opcional em backups antigos; migra formato legado). */
+  studio?: StudioLibrary | null;
 };
 
 export const EMPTY_MEMORY: ProjectMemory = {
@@ -371,7 +371,7 @@ type DataCache = {
   drafts: SavedDraft[] | null;
   toolVersions: ToolVersion[] | null;
   toolWorkspace: ToolWorkspace | null | undefined;
-  studio: StudioData | null;
+  studio: StudioLibrary | null;
 };
 
 const cache: DataCache = {
@@ -467,10 +467,10 @@ export function hydrateLocalData(): Promise<boolean> {
       const lsDrafts = readArrayFromLocalStorage<unknown>(DRAFTS_KEY).filter(isSavedDraft);
       const lsVersions = readArrayFromLocalStorage<unknown>(TOOL_VERSIONS_KEY).filter(isToolVersion);
       const lsWorkspace = readWorkspaceFromLocalStorage();
-      let lsStudio: StudioData | null = null;
+      let lsStudio: StudioLibrary | null = null;
       try {
         const raw = window.localStorage.getItem(STUDIO_LS_KEY);
-        if (raw) lsStudio = normalizeStudioData(JSON.parse(raw));
+        if (raw) lsStudio = normalizeStudioLibrary(JSON.parse(raw));
       } catch {
         lsStudio = null;
       }
@@ -493,7 +493,9 @@ export function hydrateLocalData(): Promise<boolean> {
             ? idbWorkspace
             : null
           : lsWorkspace;
-      const studio = idbStudio ? normalizeStudioData(idbStudio) : lsStudio ?? { ...EMPTY_STUDIO };
+      const studio = idbStudio
+        ? normalizeStudioLibrary(idbStudio)
+        : lsStudio ?? createEmptyLibrary();
 
       cache.projects = projects;
       cache.drafts = drafts;
@@ -529,9 +531,9 @@ export function hydrateLocalData(): Promise<boolean> {
       cache.toolWorkspace = readWorkspaceFromLocalStorage();
       try {
         const raw = window.localStorage.getItem(STUDIO_LS_KEY);
-        cache.studio = raw ? normalizeStudioData(JSON.parse(raw)) : { ...EMPTY_STUDIO };
+        cache.studio = raw ? normalizeStudioLibrary(JSON.parse(raw)) : createEmptyLibrary();
       } catch {
-        cache.studio = { ...EMPTY_STUDIO };
+        cache.studio = createEmptyLibrary();
       }
       storageReady = true;
       return false;
@@ -625,24 +627,21 @@ export function writeToolWorkspace(workspace: ToolWorkspace): boolean {
 // ESTÚDIO
 // --------------------------------------------------
 
-export function readStudio(): StudioData {
+export function readStudio(): StudioLibrary {
   if (cache.studio) return cache.studio;
   try {
     if (typeof window !== "undefined") {
       const raw = window.localStorage.getItem(STUDIO_LS_KEY);
-      if (raw) return normalizeStudioData(JSON.parse(raw));
+      if (raw) return normalizeStudioLibrary(JSON.parse(raw));
     }
   } catch {
     /* ignore */
   }
-  return { ...EMPTY_STUDIO, chapters: [...EMPTY_STUDIO.chapters] };
+  return createEmptyLibrary();
 }
 
-export function writeStudio(data: StudioData): boolean {
-  const normalized = normalizeStudioData({
-    ...data,
-    updatedAt: new Date().toISOString(),
-  });
+export function writeStudio(data: StudioLibrary): boolean {
+  const normalized = normalizeStudioLibrary(data);
   cache.studio = normalized;
   markLocalChange();
   void idbSet("studio", normalized).then((ok) => {
@@ -728,7 +727,7 @@ export function parseBackup(text: string): LetriaBackup | null {
     const studio =
       value["studio"] === null || value["studio"] === undefined
         ? null
-        : normalizeStudioData(value["studio"]);
+        : normalizeStudioLibrary(value["studio"]);
 
     return {
       format: "letria-backup",
@@ -773,7 +772,7 @@ export function clearLocalLetriaData(): boolean {
     cache.drafts = [];
     cache.toolVersions = [];
     cache.toolWorkspace = null;
-    cache.studio = { ...EMPTY_STUDIO, chapters: [...EMPTY_STUDIO.chapters] };
+    cache.studio = createEmptyLibrary();
     clearLocalStorageKeys();
     try {
       window.localStorage.removeItem(STUDIO_LS_KEY);
