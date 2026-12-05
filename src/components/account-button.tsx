@@ -15,7 +15,9 @@ import {
   SERVER_CLOUD_STATUS,
   getCloudStatus,
   initCloudSync,
+  listCloudHistory,
   requestPasswordReset,
+  restoreCloudHistory,
   signInWithGoogle,
   signInWithPassword,
   signOutFromAccount,
@@ -23,6 +25,7 @@ import {
   subscribeCloudStatus,
   syncNow,
   updatePassword,
+  type CloudHistoryEntry,
 } from "@/lib/cloud-sync";
 
 function AuthForm() {
@@ -249,6 +252,8 @@ function AccountPanel() {
     () => SERVER_CLOUD_STATUS,
   );
   const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState<CloudHistoryEntry[] | null>(null);
+  const [historyNotice, setHistoryNotice] = useState("");
 
   const savedAt = status.lastSavedAt
     ? new Date(status.lastSavedAt).toLocaleTimeString("pt-BR", {
@@ -284,6 +289,43 @@ function AccountPanel() {
     }
   }
 
+  async function loadHistory() {
+    setBusy(true);
+    setHistoryNotice("");
+    try {
+      const entries = await listCloudHistory();
+      setHistory(entries);
+      if (!entries.length) {
+        setHistoryNotice(
+          "Ainda não há versões anteriores. Elas aparecem depois que a nuvem for sobrescrita algumas vezes.",
+        );
+      }
+    } catch {
+      setHistoryNotice("Não consegui carregar o histórico da nuvem.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function restoreEntry(entry: CloudHistoryEntry) {
+    const when = new Date(entry.savedAt).toLocaleString("pt-BR");
+    const confirmed = window.confirm(
+      `Restaurar a versão de ${when}?\nIsso substitui os dados atuais deste aparelho (${entry.summary}).`,
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    setHistoryNotice("");
+    try {
+      const result = await restoreCloudHistory(entry.id);
+      setHistoryNotice(result.message);
+      if (result.ok) {
+        window.setTimeout(() => window.location.reload(), 600);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="grid gap-4">
       <DialogHeader>
@@ -313,6 +355,52 @@ function AccountPanel() {
       >
         <RefreshCw /> Sincronizar agora
       </Button>
+
+      <div className="rounded-md border border-border p-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-sm font-medium">Versões na nuvem</p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => void loadHistory()}
+          >
+            {history ? "Atualizar lista" : "Ver histórico"}
+          </Button>
+        </div>
+        <p className="mb-2 text-xs text-muted-foreground">
+          Até 5 cópias anteriores, criadas quando a nuvem é sobrescrita.
+        </p>
+        {historyNotice && <p className="mb-2 text-xs text-muted-foreground">{historyNotice}</p>}
+        {history && history.length > 0 && (
+          <ul className="grid gap-2">
+            {history.map((entry) => (
+              <li
+                key={entry.id}
+                className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-xs"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">
+                    {new Date(entry.savedAt).toLocaleString("pt-BR")}
+                  </p>
+                  <p className="text-muted-foreground">{entry.summary}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void restoreEntry(entry)}
+                >
+                  Restaurar
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       <Button variant="ghost" disabled={busy} onClick={() => void handleSignOut()}>
         <LogOut /> Sair
       </Button>
