@@ -222,6 +222,11 @@ function Assistente() {
   const [autoMemory, setAutoMemory] = useState(true);
   const [diffVersionId, setDiffVersionId] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState(false);
+  /** Quantas continuações automáticas já rodaram nesta geração (corta após o limite). */
+  const autoContinueCountRef = useRef(0);
+  const AUTO_CONTINUE_MAX = 2;
+  const CONTINUE_PROMPT =
+    "Continue exatamente de onde sua última resposta parou nesta conversa, sem repetir o que já está escrito. Se a resposta anterior foi cortada no meio de uma frase, lista ou cena, complete e siga em frente até concluir o trecho pedido.";
   const [copiedId, setCopiedId] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [speakingId, setSpeakingId] = useState("");
@@ -499,19 +504,27 @@ function Assistente() {
         },
         (chunk) => {
           generated += chunk;
-          setProjects((current) =>
-            current.map((item) => {
+          setProjects((current) => {
+            const next = current.map((item) => {
               if (item.id !== project.id) return item;
               const messages = [...item.messages];
               const last = messages[messages.length - 1];
               if (last?.id !== assistantMessage.id) return item;
               messages[messages.length - 1] = { ...last, content: last.content + chunk };
               return { ...item, messages, updatedAt: new Date().toISOString() };
-            }),
-          );
+            });
+            // Persistência progressiva a cada ~4k caracteres gerados.
+            const before = generated.length - chunk.length;
+            if (Math.floor(before / 4000) !== Math.floor(generated.length / 4000)) {
+              writeProjects(next);
+            }
+            return next;
+          });
         },
         controller.signal,
       );
+      // Geração completa: zera contador de continuação automática.
+      autoContinueCountRef.current = 0;
       if (!controller.signal.aborted && generated.trim()) {
         const version: TextVersion = {
           id: createId(),
@@ -589,6 +602,7 @@ function Assistente() {
         // Pedido bloqueado pela triagem: remove a mensagem do autor e a bolha de erro
         // para o histórico não ficar envenenado e travar as próximas mensagens.
         if (code === "SAFETY_BLOCKED") {
+          autoContinueCountRef.current = 0;
           setProjects((current) =>
             current.map((item) => {
               if (item.id !== project.id) return item;
@@ -601,20 +615,90 @@ function Assistente() {
           );
           setNotice(message);
         } else {
-          setProjects((current) =>
-            current.map((item) => {
+          const partialFromError =
+            error instanceof LetriaClientError ? error.partial.trim() : "";
+          const partial = (partialFromError || generated).trim();
+          const cutOff = code === "TIMEOUT" || code === "STREAM_INTERRUPTED" || Boolean(partial);
+          const canAutoContinue =
+            cutOff &&
+            partial.length > 80 &&
+            autoContinueCountRef.current < AUTO_CONTINUE_MAX &&
+            (code === "TIMEOUT" || code === "STREAM_INTERRUPTED" || !code);
+
+          setProjects((current) => {
+            const next = current.map((item) => {
               if (item.id !== project.id) return item;
               const messages = [...item.messages];
               const last = messages[messages.length - 1];
               if (last?.id !== assistantMessage.id) return item;
-              // Se a resposta foi cortada no meio, mantém o que já chegou e avisa abaixo.
-              const partial = error instanceof LetriaClientError ? error.partial.trim() : "";
-              messages[messages.length - 1] = partial
-                ? { ...last, content: `${partial}\n\n_${message}_` }
-                : { ...last, content: message, error: message };
+              // Mantém o texto parcial; rodapé só se NÃO formos continuar automaticamente.
+              if (partial) {
+                messages[messages.length - 1] = {
+                  ...last,
+                  content: canAutoContinue ? partial : `${partial}\n\n_${message}_`,
+                };
+                // Guarda versão parcial para recuperação.
+                const version: TextVersion = {
+                  id: createId(),
+                  createdAt: new Date().toISOString(),
+                  prompt: `${trimmed} (parcial)`,
+                  content: partial,
+                };
+                return {
+                  ...item,
+                  messages,
+                  versions: [version, ...item.versions].slice(0, 100),
+                  updatedAt: new Date().toISOString(),
+                };
+              }
+              messages[messages.length - 1] = {
+                ...last,
+                content: message,
+                error: message,
+              };
               return { ...item, messages, updatedAt: new Date().toISOString() };
-            }),
-          );
+            });
+            // Persistência imediata do parcial (IndexedDB / nuvem depois).
+            writeProjects(next);
+            return next;
+          });
+
+          if (canAutoContinue) {
+            autoContinueCountRef.current += 1;
+            const attempt = autoContinueCountRef.current;
+            setNotice(
+              `Resposta cortada — continuando automaticamente (${attempt}/${AUTO_CONTINUE_MAX})…`,
+            );
+            // Espera o busy baixar no finally e dispara a continuação.
+            window.setTimeout(() => {
+              void send(CONTINUE_PROMPT, { countTowardsGoal: false });
+            }, 120);
+          } else {
+            autoContinueCountRef.current = 0;
+            if (partial) {
+              setNotice(
+                `${message} O trecho já gerado foi salvo. Use “Continuar” para retomar do ponto em que parou.`,
+              );
+            }
+          }
+        }
+      } else {
+        // Usuário cancelou: não continua sozinho.
+        autoContinueCountRef.current = 0;
+        if (generated.trim()) {
+          setProjects((current) => {
+            const next = current.map((item) => {
+              if (item.id !== project.id) return item;
+              const messages = [...item.messages];
+              const last = messages[messages.length - 1];
+              if (last?.id !== assistantMessage.id) return item;
+              messages[messages.length - 1] = { ...last, content: generated };
+              return { ...item, messages, updatedAt: new Date().toISOString() };
+            });
+            writeProjects(next);
+            return next;
+          });
+          setNotice("Geração interrompida. O texto parcial foi salvo.");
         }
       }
     } finally {
@@ -867,10 +951,8 @@ function Assistente() {
   }
 
   function continueStory() {
-    void send(
-      "Continue a história a partir do último trecho desta conversa. Preserve a voz, o ponto de vista, a continuidade e os fatos da memória do projeto. Não repita o trecho anterior.",
-      { countTowardsGoal: false },
-    );
+    autoContinueCountRef.current = 0;
+    void send(CONTINUE_PROMPT, { countTowardsGoal: false });
   }
 
   return (
