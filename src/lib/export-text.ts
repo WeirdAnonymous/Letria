@@ -41,6 +41,7 @@ export function studioToMarkdown(data: {
   }[];
   world?: { title: string; content: string }[];
   timeline?: { date: string; title: string; description: string }[];
+  scenes?: { title: string; summary?: string; characters?: string; notes?: string }[];
 }): string {
   const parts: string[] = [`# ${data.title || "Obra"}\n`];
   for (const chapter of data.chapters) {
@@ -74,6 +75,15 @@ export function studioToMarkdown(data: {
       const head = [event.date, event.title].filter(Boolean).join(" — ");
       parts.push(`### ${head || "Acontecimento"}\n`);
       parts.push(`${event.description || ""}\n`);
+    }
+  }
+  if (data.scenes?.length) {
+    parts.push(`## Cenas\n`);
+    for (const scene of data.scenes) {
+      parts.push(`### ${scene.title || "Cena"}\n`);
+      if (scene.summary) parts.push(`${scene.summary}\n`);
+      if (scene.characters) parts.push(`Personagens: ${scene.characters}\n`);
+      if (scene.notes) parts.push(`${scene.notes}\n`);
     }
   }
   return parts.join("\n").trim() + "\n";

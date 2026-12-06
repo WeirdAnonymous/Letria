@@ -24,6 +24,18 @@ export type StudioTimelineEvent = {
   description: string;
 };
 
+/** Cena planejada ou rascunho vinculado (opcionalmente) a um capítulo. */
+export type StudioScene = {
+  id: string;
+  title: string;
+  summary: string;
+  /** Id do capítulo, se a cena já tiver lugar no manuscrito. */
+  chapterId: string;
+  /** Personagens envolvidos (texto livre). */
+  characters: string;
+  notes: string;
+};
+
 /** Uma obra (livro) dentro do Estúdio. */
 export type StudioWork = {
   id: string;
@@ -36,6 +48,7 @@ export type StudioWork = {
   characters: StudioCharacter[];
   world: StudioWorldNote[];
   timeline: StudioTimelineEvent[];
+  scenes: StudioScene[];
 };
 
 /** Biblioteca do Estúdio (várias obras). */
@@ -81,6 +94,7 @@ export function createEmptyWork(title = "Minha primeira obra"): StudioWork {
     characters: [],
     world: [],
     timeline: [],
+    scenes: [],
   };
 }
 
@@ -150,6 +164,30 @@ function normalizeTimeline(raw: unknown): StudioTimelineEvent[] {
   });
 }
 
+function normalizeScenes(raw: unknown): StudioScene[] {
+  return (Array.isArray(raw) ? raw : []).map((item) => {
+    const row = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    return {
+      id: asId(row.id),
+      title: asString(row.title, "Cena"),
+      summary: asString(row.summary),
+      chapterId: asString(row.chapterId),
+      characters: asString(row.characters),
+      notes: asString(row.notes),
+    };
+  });
+}
+
+/** Une listas por id: itens só de um lado permanecem; conflito → lado mais novo vence. */
+function mergeById<T extends { id: string }>(local: T[], cloud: T[], localNewer: boolean): T[] {
+  const map = new Map<string, T>();
+  const older = localNewer ? cloud : local;
+  const newer = localNewer ? local : cloud;
+  for (const item of older) map.set(item.id, item);
+  for (const item of newer) map.set(item.id, item);
+  return [...map.values()];
+}
+
 export function normalizeStudioWork(raw: unknown): StudioWork {
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const now = nowIso();
@@ -167,6 +205,7 @@ export function normalizeStudioWork(raw: unknown): StudioWork {
     characters: normalizeCharacters(value.characters),
     world: normalizeWorld(value.world),
     timeline: normalizeTimeline(value.timeline),
+    scenes: normalizeScenes(value.scenes),
   };
 }
 
@@ -242,7 +281,27 @@ export function upsertActiveWork(library: StudioLibrary, patch: Partial<StudioWo
   };
 }
 
-/** Mescla duas bibliotecas por id de obra (updatedAt mais novo vence). */
+/** Mescla duas obras: meta pelo updatedAt; listas por id (capítulo, ficha, cena…). */
+export function mergeStudioWorks(local: StudioWork, cloud: StudioWork): StudioWork {
+  const localTs = Date.parse(local.updatedAt) || 0;
+  const cloudTs = Date.parse(cloud.updatedAt) || 0;
+  const localNewer = localTs >= cloudTs;
+  const base = localNewer ? local : cloud;
+  return normalizeStudioWork({
+    ...base,
+    id: local.id,
+    createdAt: local.createdAt || cloud.createdAt,
+    updatedAt: localNewer ? local.updatedAt : cloud.updatedAt,
+    linkedProjectId: base.linkedProjectId || local.linkedProjectId || cloud.linkedProjectId,
+    chapters: mergeById(local.chapters, cloud.chapters, localNewer),
+    characters: mergeById(local.characters, cloud.characters, localNewer),
+    world: mergeById(local.world, cloud.world, localNewer),
+    timeline: mergeById(local.timeline, cloud.timeline, localNewer),
+    scenes: mergeById(local.scenes, cloud.scenes, localNewer),
+  });
+}
+
+/** Mescla duas bibliotecas: obras novas de cada lado + merge fino dentro da mesma obra. */
 export function mergeStudioLibraries(local: StudioLibrary, cloud: StudioLibrary): StudioLibrary {
   const map = new Map<string, StudioWork>();
   for (const work of cloud.works) map.set(work.id, work);
@@ -252,9 +311,7 @@ export function mergeStudioLibraries(local: StudioLibrary, cloud: StudioLibrary)
       map.set(work.id, work);
       continue;
     }
-    const localTs = Date.parse(work.updatedAt) || 0;
-    const cloudTs = Date.parse(existing.updatedAt) || 0;
-    map.set(work.id, localTs >= cloudTs ? work : existing);
+    map.set(work.id, mergeStudioWorks(work, existing));
   }
   const works = [...map.values()].sort(
     (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0),
@@ -265,6 +322,123 @@ export function mergeStudioLibraries(local: StudioLibrary, cloud: StudioLibrary)
       ? local.activeWorkId
       : works[0]!.id;
   return { version: 2, works, activeWorkId: activeId };
+}
+
+export type StudioSearchHit = {
+  kind: "chapter" | "character" | "world" | "timeline" | "scene";
+  id: string;
+  title: string;
+  snippet: string;
+  chapterId?: string;
+};
+
+/** Busca em capítulos, fichas, universo, cronologia e cenas. */
+export function searchStudioWork(work: StudioWork, query: string, limit = 40): StudioSearchHit[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const hits: StudioSearchHit[] = [];
+  const push = (hit: StudioSearchHit, hay: string) => {
+    const idx = hay.toLowerCase().indexOf(q);
+    if (idx < 0) return;
+    const start = Math.max(0, idx - 40);
+    const snippet = hay.slice(start, start + 120).replace(/\s+/g, " ").trim();
+    hits.push({ ...hit, snippet: snippet || hit.title });
+  };
+
+  for (const chapter of work.chapters) {
+    push(
+      {
+        kind: "chapter",
+        id: chapter.id,
+        title: chapter.title || "Capítulo",
+        snippet: "",
+        chapterId: chapter.id,
+      },
+      `${chapter.title}\n${chapter.content}`,
+    );
+  }
+  for (const c of work.characters) {
+    push(
+      {
+        kind: "character",
+        id: c.id,
+        title: c.name || "Personagem",
+        snippet: "",
+      },
+      [c.name, c.role, c.age, c.appearance, c.personality, c.description, c.relationships, c.secrets]
+        .filter(Boolean)
+        .join("\n"),
+    );
+  }
+  for (const note of work.world) {
+    push(
+      { kind: "world", id: note.id, title: note.title || "Universo", snippet: "" },
+      `${note.title}\n${note.content}`,
+    );
+  }
+  for (const event of work.timeline) {
+    push(
+      {
+        kind: "timeline",
+        id: event.id,
+        title: event.title || "Acontecimento",
+        snippet: "",
+      },
+      `${event.date}\n${event.title}\n${event.description}`,
+    );
+  }
+  for (const scene of work.scenes) {
+    push(
+      {
+        kind: "scene",
+        id: scene.id,
+        title: scene.title || "Cena",
+        snippet: "",
+        chapterId: scene.chapterId || undefined,
+      },
+      `${scene.title}\n${scene.summary}\n${scene.characters}\n${scene.notes}`,
+    );
+  }
+  return hits.slice(0, limit);
+}
+
+/** Trechos da obra para a Lia responder perguntas sobre o livro. */
+export function buildStoryResearchContext(work: StudioWork, question: string, maxChars = 12_000): string {
+  const hits = searchStudioWork(work, question, 20);
+  const parts: string[] = [`Obra: ${work.title}`, `Pergunta do autor: ${question}`, ""];
+  if (hits.length) {
+    parts.push("Trechos que batem com a pergunta:");
+    for (const hit of hits) {
+      parts.push(`- [${hit.kind}] ${hit.title}: …${hit.snippet}…`);
+    }
+    parts.push("");
+  }
+  // Sempre inclui fichas resumidas e cenas (úteis mesmo sem match literal).
+  if (work.characters.length) {
+    parts.push("Personagens:");
+    for (const c of work.characters.slice(0, 30)) {
+      parts.push(
+        `- ${c.name}${c.role ? ` (${c.role})` : ""}${c.description ? `: ${c.description.slice(0, 200)}` : ""}`,
+      );
+    }
+    parts.push("");
+  }
+  if (work.scenes.length) {
+    parts.push("Cenas:");
+    for (const s of work.scenes.slice(0, 40)) {
+      parts.push(`- ${s.title}: ${(s.summary || s.notes || "").slice(0, 240)}`);
+    }
+    parts.push("");
+  }
+  if (work.timeline.length) {
+    parts.push("Cronologia:");
+    for (const e of work.timeline.slice(0, 30)) {
+      parts.push(`- ${[e.date, e.title].filter(Boolean).join(" — ")}: ${(e.description || "").slice(0, 160)}`);
+    }
+  }
+  let text = parts.join("\n");
+  if (text.length > maxChars) text = text.slice(0, maxChars) + "\n…";
+  return text;
 }
 
 /** Texto pronto para o campo Personagens da memória da Lia. */
