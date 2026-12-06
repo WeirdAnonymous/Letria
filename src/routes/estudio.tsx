@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
+  Clapperboard,
   Clock3,
   Download,
   FileText,
@@ -27,19 +28,22 @@ import {
   writeStudio,
 } from "@/lib/local-data";
 import {
+  buildStoryResearchContext,
   countStudioWords,
   createEmptyWork,
   getActiveWork,
+  searchStudioWork,
   studioToMemoryPatch,
   upsertActiveWork,
   type StudioCharacter,
   type StudioLibrary,
+  type StudioSearchHit,
   type StudioWork,
 } from "@/lib/studio-data";
 import { diffLines, diffStats } from "@/lib/text-diff";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 
-type Tab = "manuscript" | "characters" | "world" | "timeline";
+type Tab = "manuscript" | "scenes" | "characters" | "world" | "timeline";
 
 export const Route = createFileRoute("/estudio")({
   head: () => ({
@@ -79,19 +83,9 @@ function Studio() {
   const activeChapter =
     data?.chapters.find((chapter) => chapter.id === activeChapterId) ?? data?.chapters[0];
   const words = useMemo(() => (data ? countStudioWords(data) : 0), [data]);
-  const searchHits = useMemo(() => {
+  const searchHits = useMemo((): StudioSearchHit[] => {
     if (!data || !searchQuery.trim()) return [];
-    const q = searchQuery.trim().toLowerCase();
-    const hits: { chapterId: string; title: string; snippet: string }[] = [];
-    for (const chapter of data.chapters) {
-      const hay = `${chapter.title}\n${chapter.content}`.toLowerCase();
-      const idx = hay.indexOf(q);
-      if (idx < 0) continue;
-      const start = Math.max(0, idx - 40);
-      const snippet = (chapter.content || chapter.title).slice(start, start + 120);
-      hits.push({ chapterId: chapter.id, title: chapter.title || "Sem título", snippet });
-    }
-    return hits;
+    return searchStudioWork(data, searchQuery, 40);
   }, [data, searchQuery]);
 
   function updateWork(patch: Partial<StudioWork>) {
@@ -235,6 +229,63 @@ function Studio() {
     });
   }
 
+  function addScene() {
+    if (!data) return;
+    updateWork({
+      scenes: [
+        ...data.scenes,
+        {
+          id: createId(),
+          title: `Cena ${(data.scenes?.length ?? 0) + 1}`,
+          summary: "",
+          chapterId: activeChapterId || data.chapters[0]?.id || "",
+          characters: "",
+          notes: "",
+        },
+      ],
+    });
+    setTab("scenes");
+  }
+
+  function openSearchHit(hit: StudioSearchHit) {
+    if (hit.kind === "chapter" || hit.chapterId) {
+      setActiveChapterId(hit.chapterId || hit.id);
+      setTab("manuscript");
+    } else if (hit.kind === "character") setTab("characters");
+    else if (hit.kind === "world") setTab("world");
+    else if (hit.kind === "timeline") setTab("timeline");
+    else if (hit.kind === "scene") setTab("scenes");
+    setSearchQuery("");
+  }
+
+  async function askAboutStory() {
+    if (!data || !searchQuery.trim() || reviewing) return;
+    setReview("");
+    setNotice("");
+    setReviewing(true);
+    try {
+      const context = buildStoryResearchContext(data, searchQuery.trim());
+      await streamLetria(
+        {
+          tool: "revisao_literaria",
+          text: context,
+          instructions:
+            "Você está respondendo uma pergunta do autor sobre A PRÓPRIA obra dele. Use só o contexto fornecido (capítulos, fichas, cenas, cronologia). Cite de onde tirou a informação (capítulo, personagem, cena). Se não estiver no material, diga claramente que não encontrou. Não invente fatos do livro.",
+        },
+        (chunk) => setReview((current) => current + chunk),
+      );
+      setNotice("Resposta com base nos documentos desta obra.");
+    } catch (error) {
+      setNotice(
+        error instanceof LetriaClientError
+          ? error.message
+          : "Não foi possível consultar a obra agora.",
+      );
+    } finally {
+      setReviewing(false);
+    }
+  }
+
   async function reviewChapter() {
     if (!activeChapter?.content.trim() || reviewing) return;
     setReview("");
@@ -338,6 +389,7 @@ function Studio() {
 
   const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
     { id: "manuscript", label: "Manuscrito", icon: BookOpen },
+    { id: "scenes", label: "Cenas", icon: Clapperboard },
     { id: "characters", label: "Personagens", icon: Users },
     { id: "world", label: "Universo", icon: Globe2 },
     { id: "timeline", label: "Cronologia", icon: Clock3 },
@@ -395,38 +447,78 @@ function Studio() {
       </div>
 
       <div className="mb-4">
-        <label className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
           <input
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Buscar no manuscrito…"
+            placeholder="Buscar na obra ou perguntar (ex.: quando X conheceu Y?)…"
             className="min-w-0 flex-1 bg-transparent outline-none"
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                void askAboutStory();
+              }
+            }}
           />
-        </label>
+          <button
+            type="button"
+            disabled={!searchQuery.trim() || reviewing}
+            onClick={() => void askAboutStory()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
+            title="Perguntar à Lia com base nos documentos desta obra"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {reviewing ? "Consultando…" : "Perguntar na obra"}
+          </button>
+        </div>
         {searchQuery.trim() && (
-          <div className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-xl border border-border bg-card p-2 text-sm">
+          <div className="mt-2 max-h-48 space-y-1 overflow-y-auto rounded-xl border border-border bg-card p-2 text-sm">
             {searchHits.length === 0 ? (
-              <p className="px-2 py-1 text-muted-foreground">Nada encontrado.</p>
+              <p className="px-2 py-1 text-muted-foreground">
+                Nenhum trecho literal. Use “Perguntar na obra” para a Lia cruzar fichas e cenas.
+              </p>
             ) : (
               searchHits.map((hit) => (
                 <button
-                  key={hit.chapterId}
+                  key={`${hit.kind}-${hit.id}`}
                   type="button"
-                  onClick={() => {
-                    setActiveChapterId(hit.chapterId);
-                    setTab("manuscript");
-                    setSearchQuery("");
-                  }}
+                  onClick={() => openSearchHit(hit)}
                   className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-muted"
                 >
-                  <span className="font-medium">{hit.title}</span>
+                  <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                    {hit.kind === "chapter"
+                      ? "capítulo"
+                      : hit.kind === "character"
+                        ? "personagem"
+                        : hit.kind === "world"
+                          ? "universo"
+                          : hit.kind === "timeline"
+                            ? "cronologia"
+                            : "cena"}
+                  </span>
+                  <span className="ml-2 font-medium">{hit.title}</span>
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                     …{hit.snippet}…
                   </span>
                 </button>
               ))
             )}
+          </div>
+        )}
+        {review && (
+          <div className="mt-3 rounded-xl border border-border bg-card p-4 text-sm">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground">Resposta sobre a obra</p>
+              <button
+                type="button"
+                onClick={() => setReview("")}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                Fechar
+              </button>
+            </div>
+            <div className="whitespace-pre-wrap leading-relaxed">{review}</div>
           </div>
         )}
       </div>
@@ -660,6 +752,142 @@ function Studio() {
             </div>
           </section>
         </div>
+      )}
+
+      {tab === "scenes" && (
+        <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold">Cenas</h2>
+              <p className="text-sm text-muted-foreground">
+                Planeje beats e momentos. Pode vincular cada cena a um capítulo do manuscrito.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={addScene}
+              className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+            >
+              <Plus className="h-4 w-4" /> Nova cena
+            </button>
+          </div>
+          {(data.scenes ?? []).length === 0 ? (
+            <p className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">
+              Nenhuma cena ainda. Crie a primeira para organizar o arco.
+            </p>
+          ) : (
+            <div className="grid gap-4">
+              {(data.scenes ?? []).map((scene) => (
+                <article key={scene.id} className="rounded-xl border border-border p-4">
+                  <div className="mb-3 flex gap-2">
+                    <input
+                      value={scene.title}
+                      onChange={(event) =>
+                        updateWork({
+                          scenes: (data.scenes ?? []).map((item) =>
+                            item.id === scene.id
+                              ? { ...item, title: event.target.value }
+                              : item,
+                          ),
+                        })
+                      }
+                      className="min-w-0 flex-1 bg-transparent text-lg font-semibold outline-none"
+                      placeholder="Título da cena"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Excluir cena"
+                      onClick={() =>
+                        updateWork({
+                          scenes: (data.scenes ?? []).filter((item) => item.id !== scene.id),
+                        })
+                      }
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <label className="mb-3 block text-xs text-muted-foreground">
+                    Capítulo vinculado
+                    <select
+                      value={scene.chapterId || ""}
+                      onChange={(event) =>
+                        updateWork({
+                          scenes: (data.scenes ?? []).map((item) =>
+                            item.id === scene.id
+                              ? { ...item, chapterId: event.target.value }
+                              : item,
+                          ),
+                        })
+                      }
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
+                    >
+                      <option value="">Sem capítulo</option>
+                      {data.chapters.map((chapter) => (
+                        <option key={chapter.id} value={chapter.id}>
+                          {chapter.title || "Sem título"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="mb-3 block text-xs text-muted-foreground">
+                    Resumo / beats
+                    <textarea
+                      value={scene.summary}
+                      onChange={(event) =>
+                        updateWork({
+                          scenes: (data.scenes ?? []).map((item) =>
+                            item.id === scene.id
+                              ? { ...item, summary: event.target.value }
+                              : item,
+                          ),
+                        })
+                      }
+                      rows={3}
+                      className="mt-1 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
+                      placeholder="O que acontece nesta cena?"
+                    />
+                  </label>
+                  <label className="mb-3 block text-xs text-muted-foreground">
+                    Personagens
+                    <input
+                      value={scene.characters}
+                      onChange={(event) =>
+                        updateWork({
+                          scenes: (data.scenes ?? []).map((item) =>
+                            item.id === scene.id
+                              ? { ...item, characters: event.target.value }
+                              : item,
+                          ),
+                        })
+                      }
+                      className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
+                      placeholder="Quem aparece?"
+                    />
+                  </label>
+                  <label className="block text-xs text-muted-foreground">
+                    Notas
+                    <textarea
+                      value={scene.notes}
+                      onChange={(event) =>
+                        updateWork({
+                          scenes: (data.scenes ?? []).map((item) =>
+                            item.id === scene.id
+                              ? { ...item, notes: event.target.value }
+                              : item,
+                          ),
+                        })
+                      }
+                      rows={2}
+                      className="mt-1 w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none"
+                      placeholder="Lembretes, tom, o que não pode faltar…"
+                    />
+                  </label>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {tab === "characters" && (
