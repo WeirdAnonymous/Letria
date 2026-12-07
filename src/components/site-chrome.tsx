@@ -18,9 +18,13 @@ import { AccountButton } from "@/components/account-button";
 export function Logo({ wordmarkClassName = "" }: { wordmarkClassName?: string }) {
   return (
     <Link to="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Letria, início">
-      <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm transition-transform group-hover:-rotate-3">
-        <BookOpen className="h-5 w-5" strokeWidth={1.8} />
-      </span>
+      <img
+        src="/letria-logo.png"
+        alt=""
+        width={52}
+        height={52}
+        className="h-12 w-12 shrink-0 object-contain transition-transform duration-300 group-hover:-rotate-2 group-hover:scale-[1.03]"
+      />
       <span className={`font-serif text-[1.55rem] font-semibold tracking-tight ${wordmarkClassName}`}>
         Letria<span className="text-primary">.</span>
       </span>
