@@ -11,6 +11,7 @@ import {
   X,
   MessageCircleHeart,
   Gem,
+  Library,
 } from "lucide-react";
 import liaAvatar from "@/assets/lia-avatar.jpg";
 import { AccountButton } from "@/components/account-button";
@@ -60,6 +61,7 @@ const navigation = [
   { to: "/assistente" as const, label: "Lia", icon: Sparkles },
   { to: "/estudio" as const, label: "Estúdio", icon: PenLine },
   { to: "/ferramentas" as const, label: "Ferramentas", icon: BookOpen },
+  { to: "/biblioteca" as const, label: "Biblioteca", icon: Library },
   { to: "/planos" as const, label: "Planos", icon: Gem },
 ];
 
