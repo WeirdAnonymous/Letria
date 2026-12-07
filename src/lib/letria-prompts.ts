@@ -182,6 +182,13 @@ Se um campo não possuir informações, utilize uma string vazia.`,
       "Faça uma análise literária profissional do texto sem reescrevê-lo. Avalie clareza, ritmo, fluidez, repetições, diálogos, ponto de vista, coerência, construção de personagens e força narrativa. Cite exemplos concretos do próprio texto, explique por que cada ponto merece atenção e sugira caminhos de melhoria sem impor mudanças. Preserve a voz autoral. Organize em: pontos fortes, pontos a revisar, sugestões práticas e perguntas narrativas em aberto. Não invente problemas que não estejam no texto.",
   },
 
+  analisar_narrativa: { label: "Analisar narrativa", hint: "Estrutura, ritmo e desenvolvimento", prompt: "Analise a narrativa apresentada considerando estrutura, ritmo, clareza, progressão, conflitos e coerência. Separe pontos fortes, oportunidades de melhoria e perguntas que o autor pode considerar. Não reescreva nem altere o texto." },
+  melhorar_dialogos: { label: "Melhorar diálogos", hint: "Naturalidade e vozes distintas", prompt: "Analise e aperfeiçoe os diálogos para que soem naturais e tenham vozes distintas. Preserve a intenção, os fatos e a personalidade estabelecida de cada personagem. Não acrescente acontecimentos novos." },
+  desenvolver_personagem: { label: "Desenvolver personagem", hint: "Motivações, conflitos e arco", prompt: "Ajude a aprofundar o personagem com motivações, objetivos, conflitos internos, valores, contradições, relações e possibilidades de arco. Diferencie claramente informações fornecidas pelo autor de sugestões novas." },
+  analisar_coerencia: { label: "Analisar coerência", hint: "Procura lacunas e contradições", prompt: "Examine o material em busca de contradições internas, mudanças de continuidade, lacunas de informação e detalhes que merecem confirmação. Cite os trechos ou fatos envolvidos. Não invente soluções nem trate hipóteses como fatos." },
+  criar_cena: { label: "Criar uma cena", hint: "Desenvolve uma situação narrativa", prompt: "Desenvolva uma cena completa a partir da proposta do usuário. Respeite personagens, contexto, ponto de vista, tom e continuidade fornecidos. Não introduza fatos de cânone sem sinalizar quando forem sugestões." },
+  reformular_paragrafos: { label: "Reformular parágrafos", hint: "Alternativas de construção", prompt: "Ofereça uma versão reformulada do trecho, preservando significado, fatos e voz autoral. Quando útil, apresente até duas alternativas com diferenças claras de ritmo ou construção." },
+
   publico: {
     label: "Adaptar público",
     hint: "Ajusta ao leitor",
