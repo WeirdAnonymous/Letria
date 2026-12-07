@@ -30,6 +30,7 @@ import { LiaAvatar } from "@/components/site-chrome";
 import { extractDocumentText } from "@/lib/document-extract";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 import { fitHistory } from "@/lib/ai/lia-context";
+import { buildLibraryContext } from "@/lib/studio-data";
 import {
   batchText,
   MEMORY_UPDATE_THRESHOLD,
@@ -240,6 +241,11 @@ function Assistente() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const activeProject = projects.find((project) => project.id === activeId);
+  const contextStudio = activeProject ? readStudio() : null;
+  const contextWork = contextStudio?.works.find((work) => work.linkedProjectId === activeProject?.id);
+  const contextLibraryItems = contextWork
+    ? contextStudio!.libraryItems.filter((item) => item.workId === contextWork.id && !item.deletedAt)
+    : [];
   const today = localDateKey();
   const wordsToday =
     activeProject?.dailyWordProgress.date === today ? activeProject.dailyWordProgress.words : 0;
@@ -370,6 +376,7 @@ function Assistente() {
       linkedProjectId: work.linkedProjectId ?? activeProject.id,
     };
     writeStudio({
+      ...studio,
       version: 2,
       activeWorkId: work.id,
       works: studio.works.map((w) => (w.id === work.id ? work : w)),
@@ -495,6 +502,14 @@ function Assistente() {
     abortRef.current = controller;
     let generated = "";
     try {
+      const studioSnapshot = readStudio();
+      const linkedWork = studioSnapshot.works.find((work) => work.linkedProjectId === project.id);
+      const libraryContext = linkedWork
+        ? buildLibraryContext(studioSnapshot.libraryItems, linkedWork.id)
+        : "";
+      const contextualMemory = libraryContext
+        ? { ...project.memory, world: [project.memory.world, libraryContext].filter(Boolean).join("\n\n") }
+        : project.memory;
       const streamMeta = await streamLetria(
         {
           mode: project.mode,
@@ -502,7 +517,7 @@ function Assistente() {
           tone: project.tone ?? { formality: 40, verbosity: 55, warmth: 60 },
           messages: fitHistory(requestHistory.map(({ role, content }) => ({ role, content })))
             .messages,
-          memory: project.memory,
+          memory: contextualMemory,
         },
         (chunk) => {
           generated += chunk;
@@ -1204,6 +1219,12 @@ function Assistente() {
               <SheetHeader><SheetTitle>Contexto da obra</SheetTitle><SheetDescription>Informações que ajudam a Lia a manter continuidade nesta conversa.</SheetDescription></SheetHeader>
               {activeProject && <div className="mt-5 space-y-4 pb-6">
                 {[{ label: "Sinopse", value: activeProject.memory.synopsis }, { label: "Personagens", value: activeProject.memory.characters }, { label: "Universo e regras", value: activeProject.memory.world }, { label: "Continuidade", value: activeProject.memory.continuity }, { label: "Estilo e voz", value: activeProject.memory.style }, { label: "Resumo progressivo", value: activeProject.memory.summary }].map((field) => <section key={field.label} className="rounded-xl border border-border bg-card p-3"><h3 className="text-sm font-semibold">{field.label}</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{field.value || "Ainda não há informações salvas nesta seção."}</p></section>)}
+                <section className="rounded-xl border border-primary/20 bg-primary/5 p-3">
+                  <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">Biblioteca da obra</h3><span className="text-xs text-muted-foreground">{contextLibraryItems.length} materiais</span></div>
+                  {contextWork ? <p className="mt-1 text-xs text-muted-foreground">Obra vinculada: {contextWork.title}</p> : <p className="mt-1 text-xs text-muted-foreground">Vincule uma obra no Estúdio para compartilhar materiais com esta conversa.</p>}
+                  {contextLibraryItems.length > 0 && <ul className="mt-3 space-y-2">{contextLibraryItems.slice(0, 12).map((item) => <li key={item.id} className="rounded-lg bg-background/80 p-2"><div className="text-xs font-medium text-primary">{item.category}</div><div className="mt-0.5 text-sm font-medium">{item.title}</div>{item.description && <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{item.description}</p>}</li>)}</ul>}
+                  <p className="mt-3 text-xs text-muted-foreground">A Lia recebe os materiais associados somente a esta obra como referências. Eles não viram fatos do cânone automaticamente.</p>
+                </section>
                 <p className="text-xs text-muted-foreground">A memória é específica desta conversa/projeto. Para atualizar ou revisar os dados, use as opções de memória do chat.</p>
               </div>}
             </SheetContent>

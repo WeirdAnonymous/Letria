@@ -139,6 +139,7 @@ function Studio() {
     if (!library) return;
     const work = createEmptyWork(`Nova obra ${library.works.length + 1}`);
     setLibrary({
+      ...library,
       version: 2,
       works: [work, ...library.works],
       activeWorkId: work.id,
@@ -157,7 +158,7 @@ function Studio() {
       return;
     }
     const works = library.works.filter((w) => w.id !== data.id);
-    setLibrary({ version: 2, works, activeWorkId: works[0]!.id });
+    setLibrary({ ...library, version: 2, works, activeWorkId: works[0]!.id });
     setActiveChapterId(works[0]!.chapters[0]?.id ?? "");
   }
 
