@@ -52,10 +52,25 @@ export type StudioWork = {
 };
 
 /** Biblioteca do Estúdio (várias obras). */
+export type StudioLibraryItem = {
+  id: string;
+  title: string;
+  description: string;
+  category: "Ideia" | "Referência" | "Personagem" | "Pesquisa";
+  /** Obra proprietária; null significa biblioteca geral. */
+  workId: string | null;
+  url: string;
+  createdAt: string;
+  updatedAt?: string;
+  deletedAt?: string;
+};
+
 export type StudioLibrary = {
   version: 2;
   works: StudioWork[];
   activeWorkId: string;
+  /** Materiais compartilhados com backup e sincronização do Estúdio. */
+  libraryItems: StudioLibraryItem[];
 };
 
 /** Formato legado (uma única obra). Mantido para migração. */
@@ -100,7 +115,7 @@ export function createEmptyWork(title = "Minha primeira obra"): StudioWork {
 
 export function createEmptyLibrary(): StudioLibrary {
   const work = createEmptyWork();
-  return { version: 2, works: [work], activeWorkId: work.id };
+  return { version: 2, works: [work], activeWorkId: work.id, libraryItems: [] };
 }
 
 export const EMPTY_STUDIO: StudioData = {
@@ -209,6 +224,30 @@ export function normalizeStudioWork(raw: unknown): StudioWork {
   };
 }
 
+function normalizeLibraryItems(raw: unknown): StudioLibraryItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as Record<string, unknown>;
+    const category = ["Ideia", "Referência", "Personagem", "Pesquisa"].includes(String(row.category))
+      ? (row.category as StudioLibraryItem["category"])
+      : "Referência";
+    const title = asString(row.title).trim();
+    if (!title) return [];
+    return [{
+      id: asId(row.id),
+      title,
+      description: asString(row.description),
+      category,
+      workId: typeof row.workId === "string" && row.workId.trim() ? row.workId : null,
+      url: asString(row.url),
+      createdAt: asString(row.createdAt, nowIso()),
+      ...(typeof row.updatedAt === "string" ? { updatedAt: row.updatedAt } : {}),
+      ...(typeof row.deletedAt === "string" ? { deletedAt: row.deletedAt } : {}),
+    }];
+  });
+}
+
 /** Aceita biblioteca v2 ou formato legado de uma obra só. */
 export function normalizeStudioLibrary(raw: unknown): StudioLibrary {
   if (!raw || typeof raw !== "object") return createEmptyLibrary();
@@ -216,12 +255,12 @@ export function normalizeStudioLibrary(raw: unknown): StudioLibrary {
 
   if (Array.isArray(value.works)) {
     const works = value.works.map(normalizeStudioWork);
-    if (!works.length) return createEmptyLibrary();
+    if (!works.length) return { ...createEmptyLibrary(), libraryItems: normalizeLibraryItems(value.libraryItems) };
     const active =
       typeof value.activeWorkId === "string" && works.some((w) => w.id === value.activeWorkId)
         ? value.activeWorkId
         : works[0]!.id;
-    return { version: 2, works, activeWorkId: active };
+    return { version: 2, works, activeWorkId: active, libraryItems: normalizeLibraryItems(value.libraryItems) };
   }
 
   // Legado: um único StudioData com chapters no root.
@@ -237,7 +276,7 @@ export function normalizeStudioLibrary(raw: unknown): StudioLibrary {
       world: value.world,
       timeline: value.timeline,
     });
-    return { version: 2, works: [work], activeWorkId: work.id };
+    return { version: 2, works: [work], activeWorkId: work.id, libraryItems: normalizeLibraryItems(value.libraryItems) };
   }
 
   return createEmptyLibrary();
@@ -275,6 +314,7 @@ export function upsertActiveWork(library: StudioLibrary, patch: Partial<StudioWo
     updatedAt: nowIso(),
   });
   return {
+    ...library,
     version: 2,
     activeWorkId: active.id,
     works: library.works.map((w) => (w.id === active.id ? next : w)),
@@ -301,6 +341,21 @@ export function mergeStudioWorks(local: StudioWork, cloud: StudioWork): StudioWo
   });
 }
 
+function libraryItemsForMerge(items: StudioLibraryItem[] | undefined): StudioLibraryItem[] {
+  return normalizeLibraryItems(items);
+}
+
+function mergeLibraryItems(local: StudioLibraryItem[], cloud: StudioLibraryItem[]): StudioLibraryItem[] {
+  const map = new Map(cloud.map((item) => [item.id, item]));
+  for (const item of local) {
+    const previous = map.get(item.id);
+    const itemTime = Date.parse(item.updatedAt ?? item.deletedAt ?? item.createdAt) || 0;
+    const previousTime = previous ? Date.parse(previous.updatedAt ?? previous.deletedAt ?? previous.createdAt) || 0 : -1;
+    if (!previous || itemTime >= previousTime) map.set(item.id, item);
+  }
+  return [...map.values()];
+}
+
 /** Mescla duas bibliotecas: obras novas de cada lado + merge fino dentro da mesma obra. */
 export function mergeStudioLibraries(local: StudioLibrary, cloud: StudioLibrary): StudioLibrary {
   const map = new Map<string, StudioWork>();
@@ -316,12 +371,40 @@ export function mergeStudioLibraries(local: StudioLibrary, cloud: StudioLibrary)
   const works = [...map.values()].sort(
     (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0),
   );
-  if (!works.length) return createEmptyLibrary();
+  if (!works.length) {
+    return {
+      ...createEmptyLibrary(),
+      libraryItems: mergeLibraryItems(
+        libraryItemsForMerge(local.libraryItems),
+        libraryItemsForMerge(cloud.libraryItems),
+      ),
+    };
+  }
   const activeId =
     local.works.some((w) => w.id === local.activeWorkId) && map.has(local.activeWorkId)
       ? local.activeWorkId
       : works[0]!.id;
-  return { version: 2, works, activeWorkId: activeId };
+  const libraryItems = mergeLibraryItems(
+    libraryItemsForMerge(local.libraryItems),
+    libraryItemsForMerge(cloud.libraryItems),
+  );
+  return { version: 2, works, activeWorkId: activeId, libraryItems };
+}
+
+/** Materiais explicitamente associados à obra, para contexto isolado da Lia. */
+export function buildLibraryContext(items: StudioLibraryItem[], workId: string, maxChars = 8_000): string {
+  const related = items.filter((item) => item.workId === workId && !item.deletedAt);
+  if (!related.length) return "";
+  const lines = [
+    "MATERIAIS DA BIBLIOTECA DESTA OBRA:",
+    "Use estes materiais como referências fornecidas pelo autor. Eles não alteram o cânone automaticamente; confirme antes de tratar sugestões como fatos estabelecidos.",
+  ];
+  for (const item of related) {
+    lines.push(`- ${item.category}: ${item.title}${item.description ? ` — ${item.description}` : ""}${item.url ? ` (referência: ${item.url})` : ""}`);
+  }
+  let result = lines.join("\n");
+  if (result.length > maxChars) result = `${result.slice(0, maxChars)}\n… materiais adicionais omitidos`;
+  return result;
 }
 
 export type StudioSearchHit = {

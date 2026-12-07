@@ -95,7 +95,7 @@ function isPristineProject(project: WritingProject) {
 
 function hasLocalData() {
   const studio = readStudio();
-  const hasStudioContent = studio.works.some(
+  const hasStudioContent = studio.libraryItems.some((item) => !item.deletedAt) || studio.works.some(
     (work) =>
       work.chapters.some((c) => c.content.trim()) ||
       work.characters.length > 0 ||
