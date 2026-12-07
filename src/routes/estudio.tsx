@@ -9,6 +9,7 @@ import {
   FileText,
   Globe2,
   MessageSquare,
+  Network,
   Plus,
   Save,
   Search,
@@ -17,7 +18,10 @@ import {
   Users,
 } from "lucide-react";
 import { downloadDocx, studioToDocxSections } from "@/lib/export-docx";
+import { downloadEpub } from "@/lib/export-epub";
 import { downloadTextFile, safeFilename, studioToMarkdown } from "@/lib/export-text";
+import { buildKnowledgeMap } from "@/lib/knowledge-map";
+import { getActivePlan } from "@/lib/plans";
 import {
   createId,
   createProject,
@@ -43,7 +47,7 @@ import {
 import { diffLines, diffStats } from "@/lib/text-diff";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 
-type Tab = "manuscript" | "scenes" | "characters" | "world" | "timeline";
+type Tab = "manuscript" | "scenes" | "characters" | "world" | "timeline" | "map";
 
 export const Route = createFileRoute("/estudio")({
   head: () => ({
@@ -87,6 +91,8 @@ function Studio() {
     if (!data || !searchQuery.trim()) return [];
     return searchStudioWork(data, searchQuery, 40);
   }, [data, searchQuery]);
+  const knowledge = useMemo(() => (data ? buildKnowledgeMap(data) : null), [data]);
+  const plan = useMemo(() => getActivePlan(), []);
 
   function updateWork(patch: Partial<StudioWork>) {
     if (!library) return;
@@ -286,12 +292,13 @@ function Studio() {
     }
   }
 
-  async function reviewChapter() {
+  async function reviewChapter(dual = false) {
     if (!activeChapter?.content.trim() || reviewing) return;
     setReview("");
     setNotice("");
     setReviewing(true);
     try {
+      let pass1 = "";
       await streamLetria(
         {
           tool: "revisao_literaria",
@@ -299,8 +306,45 @@ function Studio() {
           instructions:
             "Faça uma revisão literária profissional, sem reescrever automaticamente o original. Avalie clareza, ritmo, fluidez, repetições, diálogos, coerência e força narrativa. Primeiro apresente observações específicas e depois sugestões práticas. Preserve a voz autoral.",
         },
-        (chunk) => setReview((current) => current + chunk),
+        (chunk) => {
+          pass1 += chunk;
+          setReview(pass1);
+        },
       );
+
+      if (dual) {
+        const contextBits = [
+          `Capítulo: ${activeChapter.title}`,
+          "",
+          "Personagens da obra:",
+          ...(data?.characters ?? []).map(
+            (c) => `- ${c.name}${c.role ? ` (${c.role})` : ""}: ${(c.description || "").slice(0, 180)}`,
+          ),
+          "",
+          "Cenas relacionadas:",
+          ...(data?.scenes ?? [])
+            .filter((s) => !s.chapterId || s.chapterId === activeChapter.id)
+            .map((s) => `- ${s.title}: ${(s.summary || "").slice(0, 160)}`),
+        ].join("\n");
+
+        let pass2 = "";
+        setReview((current) => current + "\n\n---\n\n**Segunda passagem · Continuidade e cânone**\n\n");
+        await streamLetria(
+          {
+            tool: "revisao_literaria",
+            text: `${contextBits}\n\n---\nTEXTO DO CAPÍTULO:\n${activeChapter.content}\n\n---\nREVISÃO LITERÁRIA ANTERIOR:\n${pass1}`,
+            instructions:
+              "Você é a segunda inteligência (revisora de continuidade). Compare o capítulo com as fichas e cenas. Aponte inconsistências de personalidade, cronologia, fatos e motivações. Não reescreva o capítulo inteiro; liste problemas e correções objetivas. Se estiver coerente, diga o que está sólido.",
+          },
+          (chunk) => {
+            pass2 += chunk;
+            setReview(
+              `${pass1}\n\n---\n\n**Segunda passagem · Continuidade e cânone**\n\n${pass2}`,
+            );
+          },
+        );
+        setNotice("Revisão em duas etapas concluída (literária + continuidade).");
+      }
     } catch (error) {
       setNotice(
         error instanceof LetriaClientError
@@ -327,6 +371,12 @@ function Studio() {
     const md = studioToMarkdown(data);
     downloadTextFile(`${safeFilename(data.title, "obra")}.md`, md, "text/markdown;charset=utf-8");
     setNotice("Markdown da obra baixado.");
+  }
+
+  function exportEpub() {
+    if (!data) return;
+    downloadEpub(data.title || "obra-letria", data.title || "Obra", data.chapters);
+    setNotice("EPUB baixado. Abra em um leitor de e-books para revisar a formatação.");
   }
 
   function exportCurrentChapter() {
@@ -393,6 +443,7 @@ function Studio() {
     { id: "characters", label: "Personagens", icon: Users },
     { id: "world", label: "Universo", icon: Globe2 },
     { id: "timeline", label: "Cronologia", icon: Clock3 },
+    { id: "map", label: "Mapa", icon: Network },
   ];
 
   if (!library || !data) {
@@ -442,6 +493,13 @@ function Studio() {
             className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
           >
             <Download className="h-4 w-4" /> DOCX
+          </button>
+          <button
+            type="button"
+            onClick={exportEpub}
+            className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-muted"
+          >
+            <BookOpen className="h-4 w-4" /> EPUB
           </button>
         </div>
       </div>
@@ -683,12 +741,21 @@ function Studio() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void reviewChapter()}
+                  onClick={() => void reviewChapter(false)}
                   disabled={reviewing || !activeChapter?.content.trim()}
                   className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
                 >
                   <Sparkles className="h-4 w-4" />
                   {reviewing ? "Analisando..." : "Revisar com a Lia"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void reviewChapter(true)}
+                  disabled={reviewing || !activeChapter?.content.trim()}
+                  className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50"
+                  title="Duas etapas: revisão literária + continuidade/cânone"
+                >
+                  2 etapas
                 </button>
               </div>
             </div>
@@ -1188,6 +1255,76 @@ function Studio() {
               </article>
             ))}
           </div>
+        </section>
+      )}
+
+      {tab === "map" && (
+        <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
+          <div className="mb-4">
+            <h2 className="text-xl font-semibold">Mapa de conhecimento</h2>
+            <p className="text-sm text-muted-foreground">
+              Relações derivadas das fichas (campo Relações), cenas e elementos do universo.
+              Preencha as fichas para enriquecer o mapa. Plano atual: {plan.label}.
+            </p>
+          </div>
+          {!knowledge || (knowledge.nodes.length === 0 && knowledge.edges.length === 0) ? (
+            <p className="rounded-xl bg-muted p-6 text-center text-sm text-muted-foreground">
+              Ainda não há nós suficientes. Adicione personagens com relações ou cenas com elenco.
+            </p>
+          ) : (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">Elementos ({knowledge.nodes.length})</h3>
+                <ul className="max-h-80 space-y-1 overflow-y-auto text-sm">
+                  {knowledge.nodes.map((node) => (
+                    <li
+                      key={node.id}
+                      className="flex items-center justify-between rounded-lg border border-border px-3 py-1.5"
+                    >
+                      <span className="font-medium">{node.label}</span>
+                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        {node.kind === "character"
+                          ? "personagem"
+                          : node.kind === "scene"
+                            ? "cena"
+                            : node.kind === "place"
+                              ? "lugar"
+                              : node.kind === "event"
+                                ? "evento"
+                                : "outro"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">Ligações ({knowledge.edges.length})</h3>
+                {knowledge.edges.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    Nenhuma ligação explícita. Use o campo Relações nas fichas (ex.: “irmã de
+                    Nagisa”) ou liste personagens nas cenas.
+                  </p>
+                ) : (
+                  <ul className="max-h-80 space-y-1 overflow-y-auto text-sm">
+                    {knowledge.edges.map((edge) => {
+                      const from = knowledge.nodes.find((n) => n.id === edge.from)?.label ?? "?";
+                      const to = knowledge.nodes.find((n) => n.id === edge.to)?.label ?? "?";
+                      return (
+                        <li key={edge.id} className="rounded-lg border border-border px-3 py-1.5">
+                          <span className="font-medium">{from}</span>
+                          <span className="text-muted-foreground"> → </span>
+                          <span className="font-medium">{to}</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">
+                            {edge.label}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
         </section>
       )}
     </main>
