@@ -168,7 +168,11 @@ function Index() {
 
       <footer className="border-t border-border/70 bg-muted/35">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-primary" /><span className="font-serif text-base font-semibold text-foreground">Letria.</span><span>· Toda ideia merece ganhar vida.</span></div>
+          <div className="flex items-center gap-2.5">
+            <img src="/letria-logo.png" alt="" width={36} height={36} className="h-9 w-9 object-contain" />
+            <span className="font-serif text-base font-semibold text-foreground">Letria.</span>
+            <span>· Toda ideia merece ganhar vida.</span>
+          </div>
           <div className="flex flex-wrap gap-x-5 gap-y-2"><Link to="/planos" className="hover:text-foreground">Planos</Link><Link to="/ferramentas" className="hover:text-foreground">Ferramentas</Link><Link to="/assistente" className="hover:text-foreground">Falar com a Lia</Link></div>
         </div>
       </footer>
