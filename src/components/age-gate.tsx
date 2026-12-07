@@ -19,6 +19,7 @@ export function AgeGate() {
   const [open, setOpen] = useState(false);
   const [lockedMode, setLockedMode] = useState<ContentMode | null>(null);
   const [saving, setSaving] = useState(false);
+  const [adultConfirmed, setAdultConfirmed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -101,17 +102,32 @@ export function AgeGate() {
               Para escritores adultos que trabalham com temas maduros, respeitando as regras de
               segurança da plataforma.
             </p>
+            <label className="mt-3 flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={adultConfirmed}
+                disabled={saving || Boolean(lockedMode)}
+                onChange={(event) => setAdultConfirmed(event.target.checked)}
+              />
+              <span>
+                Confirmo que tenho 18 anos ou mais e que sou responsável pelo uso deste modo no meu
+                aparelho/conta.
+              </span>
+            </label>
             <Button
               className="mt-3 w-full"
-              disabled={saving || Boolean(lockedMode)}
+              disabled={saving || Boolean(lockedMode) || !adultConfirmed}
               onClick={() => void chooseMode("adult")}
             >
               Tenho 18 anos ou mais
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            A seleção não é uma verificação documental de idade. Não é possível trocar o modo nas
-            configurações comuns; correções de cadastro precisam de um processo próprio.
+            Isto é uma declaração do usuário, não uma verificação documental de idade (RG, biometria
+            etc.). O modo fica vinculado ao aparelho e, com login, ao perfil — não troca pelas
+            configurações comuns. Para um produto comercial completo, o próximo passo é processo
+            próprio de correção e, se necessário, verificação reforçada.
           </p>
         </div>
       </DialogContent>
