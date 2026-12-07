@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Copy, FolderOpen, RotateCcw, Save, Square, Trash2, Wand2 } from "lucide-react";
+import { Copy, FolderOpen, RotateCcw, Save, Search, Square, Trash2, Wand2 } from "lucide-react";
 import { Markdown } from "@/components/markdown";
 import { TOOLS, type ToolId } from "@/lib/letria-prompts";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
@@ -38,6 +38,8 @@ export const Route = createFileRoute("/ferramentas")({
 
 function Ferramentas() {
   const [tool, setTool] = useState<ToolId>("melhorar");
+  const [toolSearch, setToolSearch] = useState("");
+  const [toolCategory, setToolCategory] = useState("Todas");
   const [text, setText] = useState("");
   const [instr, setInstr] = useState("");
   const [out, setOut] = useState("");
@@ -186,10 +188,14 @@ function Ferramentas() {
       <p className="mt-2 text-muted-foreground">
         Escolha uma ferramenta, cole seu texto ou descreva o que precisa.
       </p>
-      <div className="mt-8 grid gap-8 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <div className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+      <div className="mt-8 grid gap-8 lg:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="space-y-3">
+          <label className="relative block"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><input value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder="Buscar ferramenta..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring"/></label>
+          <div className="flex flex-wrap gap-1.5">{["Todas", "Criatividade", "Revisão", "Organização", "Adaptação"].map((name) => <button key={name} type="button" onClick={() => setToolCategory(name)} className={`rounded-full px-3 py-1.5 text-xs ${toolCategory === name ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>{name}</button>)}</div>
+          <div className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
           {(Object.keys(TOOLS) as ToolId[])
             .filter((id) => !("hidden" in TOOLS[id]))
+            .filter((id) => { const label = TOOLS[id].label.toLocaleLowerCase(); const hint = TOOLS[id].hint.toLocaleLowerCase(); const groups: Record<string, string[]> = { Criatividade: ["escrever", "ideias", "titulos", "criar_cena", "desenvolver_personagem"], Revisão: ["melhorar", "gramatica", "estilo", "repeticoes", "analisar_narrativa", "melhorar_dialogos", "analisar_coerencia", "reformular_paragrafos"], Organização: ["reorganizar", "resumir", "palavras"], Adaptação: ["expandir", "encurtar", "traduzir", "publico", "continuar"] }; return (toolCategory === "Todas" || groups[toolCategory]?.includes(id)) && (!toolSearch || `${label} ${hint}`.includes(toolSearch.toLocaleLowerCase())); })
             .map((id) => (
               <button
                 key={id}
@@ -202,6 +208,7 @@ function Ferramentas() {
                 </span>
               </button>
             ))}
+          </div>
         </div>
         <div className="space-y-4">
           <div>

@@ -10,6 +10,8 @@ import {
   Globe2,
   MessageSquare,
   Network,
+  Eye,
+  EyeOff,
   Plus,
   Save,
   Search,
@@ -81,6 +83,7 @@ function Studio() {
   const [reviewing, setReviewing] = useState(false);
   const [compareChapterId, setCompareChapterId] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [readingMode, setReadingMode] = useState(false);
 
   const data: StudioWork | null = library ? getActiveWork(library) : null;
 
@@ -455,7 +458,7 @@ function Studio() {
   }
 
   return (
-    <main className="mx-auto min-h-[calc(100vh-4rem)] max-w-6xl px-4 py-8">
+    <main className={`mx-auto min-h-[calc(100vh-4rem)] px-4 py-8 transition-all ${readingMode ? "max-w-3xl" : "max-w-6xl"}`}>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm font-medium text-primary">LETRIA · ESTÚDIO</p>
@@ -466,6 +469,7 @@ function Studio() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => setReadingMode((value) => !value)} className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-2 text-sm hover:bg-muted" title="Alternar modo de leitura">{readingMode ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}{readingMode ? "Sair da leitura" : "Modo leitura"}</button>
           <div className="rounded-xl border border-border bg-card px-4 py-3 text-sm">
             <span className="font-semibold">{words.toLocaleString("pt-BR")}</span>
             <span className="text-muted-foreground">
@@ -659,7 +663,7 @@ function Studio() {
         <p className="mb-4 rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm">{notice}</p>
       )}
 
-      <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Áreas do estúdio">
+      {!readingMode && <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Áreas do estúdio">
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
@@ -673,11 +677,11 @@ function Studio() {
             {label}
           </button>
         ))}
-      </div>
+      </div>}
 
       {tab === "manuscript" && (
-        <div className="grid gap-4 lg:grid-cols-[230px_1fr]">
-          <aside className="rounded-2xl border border-border bg-card p-3">
+        <div className={readingMode ? "mx-auto max-w-2xl" : "grid gap-4 lg:grid-cols-[230px_1fr]"}>
+          {!readingMode && <aside className="rounded-2xl border border-border bg-card p-3">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-semibold">Capítulos</h2>
               <button
@@ -702,21 +706,22 @@ function Studio() {
                 </button>
               ))}
             </div>
-          </aside>
-          <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">
-            <input
+          </aside>}
+          <section className={readingMode ? "rounded-2xl bg-background px-2 py-8 sm:px-8" : "rounded-2xl border border-border bg-card p-4 sm:p-6"}>
+            {!readingMode && <input
               value={activeChapter?.title ?? ""}
               onChange={(event) => updateChapter({ title: event.target.value })}
               placeholder="Título do capítulo"
               className="mb-4 w-full border-b border-border bg-transparent pb-3 text-2xl font-semibold outline-none"
-            />
-            <textarea
+            />}
+            {readingMode && <h2 className="mb-8 text-center font-serif text-3xl font-semibold">{activeChapter?.title || "Sem título"}</h2>}
+            {readingMode ? <article className="whitespace-pre-wrap font-serif text-lg leading-[2.05]">{activeChapter?.content || "Este capítulo ainda não tem conteúdo."}</article> : <textarea
               value={activeChapter?.content ?? ""}
               onChange={(event) => updateChapter({ content: event.target.value })}
               placeholder="Comece a escrever aqui..."
               className="min-h-[420px] w-full resize-y bg-transparent text-base leading-8 outline-none"
-            />
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            />}
+            {!readingMode && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <span className="text-xs text-muted-foreground">
                 {(activeChapter?.content.trim()
                   ? activeChapter.content.trim().split(/\s+/).length
@@ -758,14 +763,14 @@ function Studio() {
                   2 etapas
                 </button>
               </div>
-            </div>
-            {review && (
+            </div>}
+            {!readingMode && review && (
               <div className="mt-5 rounded-xl bg-muted/60 p-4">
                 <h3 className="mb-2 font-semibold">Análise literária da Lia</h3>
                 <pre className="whitespace-pre-wrap font-sans text-sm leading-6">{review}</pre>
               </div>
             )}
-            <div className="mt-5 rounded-xl border border-border p-4">
+            {!readingMode && <div className="mt-5 rounded-xl border border-border p-4">
               <h3 className="mb-2 text-sm font-semibold">Diff entre capítulos</h3>
               <label className="mb-2 block text-xs text-muted-foreground">
                 Comparar o capítulo atual com:
@@ -816,7 +821,7 @@ function Studio() {
                   })()}
                 </div>
               )}
-            </div>
+            </div>}
           </section>
         </div>
       )}

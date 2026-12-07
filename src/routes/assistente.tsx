@@ -7,6 +7,7 @@ import {
   Mic,
   MicOff,
   Paperclip,
+  PanelRightOpen,
   RotateCcw,
   Send,
   SlidersHorizontal,
@@ -229,6 +230,7 @@ function Assistente() {
     "Continue exatamente de onde sua última resposta parou nesta conversa, sem repetir o que já está escrito. Se a resposta anterior foi cortada no meio de uma frase, lista ou cena, complete e siga em frente até concluir o trecho pedido.";
   const [copiedId, setCopiedId] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const [speakingId, setSpeakingId] = useState("");
   const [listening, setListening] = useState(false);
   const [selectedGenre, setSelectedGenre] = useState("fantasia");
@@ -986,6 +988,7 @@ function Assistente() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <button type="button" onClick={() => setContextOpen(true)} disabled={!activeProject} className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40" title="Contexto e memória desta obra" aria-label="Abrir contexto da obra"><PanelRightOpen className="h-4 w-4" /></button>
           <button
             type="button"
             disabled={busy || !activeProject}
@@ -1195,6 +1198,16 @@ function Assistente() {
               </p>
             )}
           </form>
+
+          <Sheet open={contextOpen} onOpenChange={setContextOpen}>
+            <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+              <SheetHeader><SheetTitle>Contexto da obra</SheetTitle><SheetDescription>Informações que ajudam a Lia a manter continuidade nesta conversa.</SheetDescription></SheetHeader>
+              {activeProject && <div className="mt-5 space-y-4 pb-6">
+                {[{ label: "Sinopse", value: activeProject.memory.synopsis }, { label: "Personagens", value: activeProject.memory.characters }, { label: "Universo e regras", value: activeProject.memory.world }, { label: "Continuidade", value: activeProject.memory.continuity }, { label: "Estilo e voz", value: activeProject.memory.style }, { label: "Resumo progressivo", value: activeProject.memory.summary }].map((field) => <section key={field.label} className="rounded-xl border border-border bg-card p-3"><h3 className="text-sm font-semibold">{field.label}</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{field.value || "Ainda não há informações salvas nesta seção."}</p></section>)}
+                <p className="text-xs text-muted-foreground">A memória é específica desta conversa/projeto. Para atualizar ou revisar os dados, use as opções de memória do chat.</p>
+              </div>}
+            </SheetContent>
+          </Sheet>
 
           <Sheet open={optionsOpen} onOpenChange={setOptionsOpen}>
             <SheetContent side="bottom" className="max-h-[88dvh] overflow-y-auto rounded-t-2xl">
