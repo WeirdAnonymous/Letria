@@ -1,13 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  ArrowRight,
+  BookHeart,
   BookOpen,
+  Check,
+  Clock3,
+  FilePenLine,
+  Library,
+  Network,
   PenLine,
+  ShieldCheck,
   Sparkles,
   Users,
-  Clock,
-  Network,
-  ShieldCheck,
-  Feather,
+  WandSparkles,
 } from "lucide-react";
 import lia from "@/assets/lia.jpg";
 import { LiaAvatar } from "@/components/site-chrome";
@@ -18,11 +23,10 @@ export const Route = createFileRoute("/")({
       { title: "Letria — Toda ideia merece ganhar vida" },
       {
         name: "description",
-        content:
-          "Escreva histórias, livros e textos com a ajuda da Lia, a bibliotecária de IA do Letria.",
+        content: "Escreva histórias, livros e textos com a ajuda da Lia, a bibliotecária de IA do Letria.",
       },
       { property: "og:title", content: "Letria — Toda ideia merece ganhar vida" },
-      { property: "og:description", content: "Plataforma de IA para escrita e criação literária." },
+      { property: "og:description", content: "Um espaço para imaginar, escrever e desenvolver suas ideias." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -30,177 +34,143 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const stories = [
-  "Romance",
-  "Fantasia",
-  "Ficção científica",
-  "Suspense",
-  "Terror",
-  "Mistério",
-  "Drama",
-  "Comédia",
-  "Aventura",
-  "Fanfiction",
-];
-const write = [
-  "Redações",
-  "Trabalhos acadêmicos",
-  "Artigos",
-  "E-mails",
-  "Propostas",
-  "Discursos",
-  "Roteiros",
-  "Legendas",
-  "Resumos",
-  "Traduções",
-];
+const stories = ["Romance", "Fantasia", "Ficção científica", "Suspense", "Terror", "Mistério", "Drama", "Aventura"];
+const writing = ["Redações", "Artigos", "E-mails", "Propostas", "Discursos", "Roteiros", "Resumos", "Traduções"];
 
 function Index() {
   return (
-    <main>
-      <section className="bg-gradient-soft">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 md:grid-cols-2 md:py-20">
-          <div>
-            <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground">
-              <Sparkles className="h-3.5 w-3.5" /> IA para escrita e criação literária
-            </p>
-            <h1 className="text-5xl font-semibold leading-[1.05] tracking-tight md:text-6xl">
-              Toda ideia merece{" "}
-              <em className="bg-gradient-primary bg-clip-text text-transparent">ganhar vida.</em>
+    <main className="overflow-hidden">
+      <section className="relative isolate bg-gradient-soft">
+        <div className="pointer-events-none absolute -right-28 top-16 -z-10 h-80 w-80 rounded-full border border-primary/10" />
+        <div className="pointer-events-none absolute -right-12 top-32 -z-10 h-64 w-64 rounded-full border border-primary/10" />
+        <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 pb-20 pt-14 sm:px-6 md:grid-cols-[1.08fr_.92fr] md:gap-8 md:pb-28 md:pt-20">
+          <div className="relative z-10">
+            <div className="editorial-eyebrow mb-6">
+              <Sparkles className="h-4 w-4" /> Um universo de possibilidades para escrever
+            </div>
+            <h1 className="max-w-2xl text-[2.85rem] font-semibold leading-[1.04] tracking-tight sm:text-6xl lg:text-[4.35rem]">
+              Toda ideia merece <span className="bg-gradient-primary bg-clip-text italic text-transparent">ganhar vida.</span>
             </h1>
-            <p className="mt-5 max-w-lg text-lg text-muted-foreground">
-              Do primeiro rascunho ao livro completo. Converse com a Lia, desenvolva histórias e
-              personagens, e aperfeiçoe qualquer texto — você continua sendo o autor.
+            <p className="mt-6 max-w-xl text-base leading-8 text-muted-foreground sm:text-lg">
+              Do primeiro pensamento ao projeto completo. Crie histórias, desenvolva personagens,
+              organize suas ideias e aperfeiçoe qualquer texto com a ajuda da Lia.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                to="/assistente"
-                className="rounded-full bg-gradient-primary px-6 py-3 font-medium text-primary-foreground shadow-elegant transition-transform hover:-translate-y-0.5"
-              >
-                Começar com a Lia
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link to="/assistente" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-gradient-primary px-6 text-sm font-bold text-primary-foreground shadow-elegant transition hover:-translate-y-0.5">
+                Começar com a Lia <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link
-                to="/estudio"
-                className="rounded-full border border-border bg-card px-6 py-3 font-medium transition-colors hover:bg-accent"
-              >
-                Abrir Estúdio
-              </Link>
-              <Link
-                to="/ferramentas"
-                className="rounded-full border border-border bg-card px-6 py-3 font-medium transition-colors hover:bg-accent"
-              >
-                Ferramentas
+              <Link to="/estudio" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-border bg-card/80 px-6 text-sm font-semibold transition hover:border-primary/40 hover:bg-card">
+                Conhecer o Estúdio <PenLine className="h-4 w-4" />
               </Link>
             </div>
+            <div className="mt-9 flex flex-wrap gap-x-6 gap-y-3 text-xs font-medium text-muted-foreground">
+              <span className="inline-flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> Você continua sendo o autor</span>
+              <span className="inline-flex items-center gap-2"><Check className="h-4 w-4 text-primary" /> Ideias organizadas em um só lugar</span>
+            </div>
           </div>
-          <div className="relative mx-auto w-full max-w-sm">
-            <img
-              src={lia}
-              alt="Lia, a bibliotecária do Letria"
-              fetchPriority="high"
-              width={1145}
-              height={1374}
-              className="aspect-[1145/1374] w-full rounded-[2rem] object-cover shadow-elegant"
-            />
-            <div className="absolute -bottom-6 -left-4 max-w-[260px] rounded-2xl bg-card p-4 text-sm shadow-elegant ring-1 ring-border md:-left-12">
-              <div className="mb-1 flex items-center gap-2 font-medium">
-                <LiaAvatar className="h-7 w-7" /> Lia
+
+          <div className="relative mx-auto w-full max-w-[31rem]">
+            <div className="absolute -inset-5 rounded-[2.5rem] bg-gradient-to-br from-secondary via-transparent to-accent opacity-80 blur-xl" />
+            <div className="relative overflow-hidden rounded-[2rem] border border-white/50 bg-card p-2 shadow-elegant dark:border-white/10">
+              <img src={lia} alt="Lia, a bibliotecária do Letria" fetchPriority="high" width={1145} height={1374} className="aspect-[1.05/1.1] w-full rounded-[1.55rem] object-cover object-top sm:aspect-[1.05/1.08]" />
+              <div className="absolute bottom-6 left-6 right-6 rounded-2xl border border-white/50 bg-card/95 p-4 shadow-lg backdrop-blur-md dark:border-white/10">
+                <div className="flex items-center gap-3">
+                  <LiaAvatar className="h-11 w-11" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 text-sm font-bold">Lia <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /><span className="text-[11px] font-medium text-muted-foreground">Sua parceira de escrita</span></div>
+                    <p className="mt-1 text-sm leading-5 text-muted-foreground">“Toda grande história começa com uma ideia. Vamos descobrir a tua?”</p>
+                  </div>
+                  <Sparkles className="hidden h-5 w-5 shrink-0 text-primary sm:block" />
+                </div>
               </div>
-              Olá! Que bom ter você por aqui. Já tem alguma ideia em mente ou vamos descobrir
-              juntos?
+            </div>
+            <div className="absolute -left-5 top-12 hidden items-center gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm font-semibold shadow-lg sm:flex">
+              <BookHeart className="h-5 w-5 text-primary" /> Um lugar para criar
+            </div>
+            <div className="absolute -right-4 top-1/3 hidden items-center gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm font-semibold shadow-lg sm:flex">
+              <WandSparkles className="h-5 w-5 text-primary" /> Ideias em movimento
             </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-20">
-        <h2 className="text-center text-3xl font-semibold md:text-4xl">
-          Dois setores, um só lugar para escrever
-        </h2>
-        <div className="mt-10 grid gap-6 md:grid-cols-2">
-          {[
-            {
-              icon: BookOpen,
-              title: "Letria Stories",
-              text: "Criação literária: histórias, personagens, universos, capítulos e séries.",
-              tags: stories,
-            },
-            {
-              icon: PenLine,
-              title: "Letria Write",
-              text: "Escrita em geral: do trabalho escolar à proposta comercial.",
-              tags: write,
-            },
-          ].map((s) => (
-            <div key={s.title} className="rounded-3xl border border-border bg-card p-8">
-              <s.icon className="h-8 w-8 text-primary" />
-              <h3 className="mt-4 text-2xl font-semibold">{s.title}</h3>
-              <p className="mt-2 text-muted-foreground">{s.text}</p>
-              <div className="mt-5 flex flex-wrap gap-2">
-                {s.tags.map((t) => (
-                  <span key={t} className="rounded-full bg-muted px-3 py-1 text-xs">
-                    {t}
-                  </span>
-                ))}
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-20">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="editorial-eyebrow justify-center">Um espaço, muitos caminhos</p>
+          <h2 className="mt-3 text-3xl font-semibold sm:text-4xl">O que você quer criar hoje?</h2>
+          <p className="mt-3 text-muted-foreground">Comece pelo tipo de escrita que combina com a sua ideia. Você pode mudar de caminho quando quiser.</p>
+        </div>
+        <div className="mt-10 grid gap-5 lg:grid-cols-2">
+          <Link to="/estudio" className="group surface-card relative overflow-hidden p-6 transition duration-300 hover:-translate-y-1 hover:shadow-elegant sm:p-8">
+            <div className="absolute -right-12 -top-12 h-48 w-48 rounded-full bg-secondary/70 transition-transform duration-500 group-hover:scale-125" />
+            <div className="relative">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary text-secondary-foreground"><BookOpen className="h-6 w-6" /></div>
+              <div className="mt-6 flex items-start justify-between gap-3">
+                <div><span className="text-xs font-bold uppercase tracking-[.16em] text-primary">Letria Stories</span><h3 className="mt-2 text-2xl font-semibold">Construa mundos e histórias</h3></div>
+                <ArrowRight className="mt-2 h-5 w-5 shrink-0 text-primary transition-transform group-hover:translate-x-1" />
               </div>
+              <p className="mt-3 max-w-lg text-sm leading-6 text-muted-foreground">Desenvolva personagens, cenários, capítulos e narrativas. Organize cada detalhe para manter sua história coerente.</p>
+              <div className="mt-6 flex flex-wrap gap-2">{stories.map((tag) => <span key={tag} className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">{tag}</span>)}</div>
             </div>
-          ))}
+          </Link>
+          <Link to="/ferramentas" className="group surface-card relative overflow-hidden p-6 transition duration-300 hover:-translate-y-1 hover:shadow-elegant sm:p-8">
+            <div className="absolute -right-12 -top-12 h-48 w-48 rounded-full bg-accent/70 transition-transform duration-500 group-hover:scale-125" />
+            <div className="relative">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground"><FilePenLine className="h-6 w-6" /></div>
+              <div className="mt-6 flex items-start justify-between gap-3">
+                <div><span className="text-xs font-bold uppercase tracking-[.16em] text-primary">Letria Write</span><h3 className="mt-2 text-2xl font-semibold">Dê forma a qualquer texto</h3></div>
+                <ArrowRight className="mt-2 h-5 w-5 shrink-0 text-primary transition-transform group-hover:translate-x-1" />
+              </div>
+              <p className="mt-3 max-w-lg text-sm leading-6 text-muted-foreground">Escreva, revise, resuma, traduza e reorganize textos para diferentes situações, objetivos e públicos.</p>
+              <div className="mt-6 flex flex-wrap gap-2">{writing.map((tag) => <span key={tag} className="rounded-full bg-muted px-3 py-1.5 text-xs text-muted-foreground">{tag}</span>)}</div>
+            </div>
+          </Link>
         </div>
       </section>
 
-      <section className="bg-muted/50">
-        <div className="mx-auto max-w-6xl px-4 py-20">
-          <h2 className="text-3xl font-semibold md:text-4xl">Como funciona</h2>
-          <ol className="mt-10 grid gap-6 md:grid-cols-4">
+      <section className="border-y border-border/70 bg-muted/45">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-16 sm:px-6 md:grid-cols-[.8fr_1.2fr] md:items-center md:py-20">
+          <div>
+            <p className="editorial-eyebrow">Seu processo criativo</p>
+            <h2 className="mt-3 text-3xl font-semibold sm:text-4xl">Da ideia solta a um projeto organizado.</h2>
+            <p className="mt-4 leading-7 text-muted-foreground">O Letria reúne criação, revisão e organização para que você possa se concentrar no que realmente importa: desenvolver suas ideias.</p>
+            <Link to="/assistente" className="soft-link mt-6">Explore com a Lia <ArrowRight className="h-4 w-4" /></Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
             {[
-              ["Comece", "Escolha uma história, um documento ou uma ferramenta."],
-              ["Explique", "Conte sua ideia, mesmo que ainda seja só uma faísca."],
-              ["Crie com a IA", "A Lia sugere, escreve, revisa e desenvolve com você."],
-              ["Continue", "Organize no estúdio e retome de onde parou."],
-            ].map(([t, d], i) => (
-              <li key={t} className="rounded-2xl bg-card p-6 ring-1 ring-border">
-                <span className="font-serif text-3xl text-primary">{i + 1}</span>
-                <h3 className="mt-2 text-lg font-semibold">{t}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{d}</p>
-              </li>
-            ))}
-          </ol>
+              [Sparkles, "Seis modos de IA", "Uma assistente, diferentes formas de ajudar."],
+              [Users, "Personagens e universos", "Informações importantes sempre por perto."],
+              [Clock3, "Continuidade", "Organize acontecimentos e decisões da história."],
+              [Network, "Memória de projeto", "Retome o trabalho sem recomeçar do zero."],
+              [WandSparkles, "Ferramentas de escrita", "Revise, expanda, resuma e transforme textos."],
+              [ShieldCheck, "Autoria preservada", "Você decide o que entra na sua obra."],
+            ].map(([Icon, title, description]) => {
+              const I = Icon as typeof Sparkles;
+              return <div key={title as string} className="flex gap-3 rounded-2xl border border-border/70 bg-card/80 p-4 sm:p-5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary text-secondary-foreground"><I className="h-5 w-5" /></span>
+                <div><h3 className="font-semibold">{title as string}</h3><p className="mt-1 text-sm leading-5 text-muted-foreground">{description as string}</p></div>
+              </div>;
+            })}
+          </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-20">
-        <h2 className="text-3xl font-semibold md:text-4xl">Feito para quem escreve</h2>
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            [
-              Feather,
-              "Seis modos de IA",
-              "Escritor, editor, criativo, roteirista, planejador e assistente.",
-            ],
-            [Users, "Personagens e universos", "Fichas, regras do mundo e relações sempre à mão."],
-            [Clock, "Linha do tempo", "Acontecimentos em ordem, sem contradições."],
-            [Network, "Memória por projeto", "A IA lembra do que foi decidido, sem você repetir."],
-            [
-              Sparkles,
-              "15 ferramentas universais",
-              "Melhorar, resumir, traduzir, expandir e muito mais.",
-            ],
-            [ShieldCheck, "Privado por padrão", "Você é o autor. Nada muda sem sua autorização."],
-          ].map(([Icon, t, d]) => {
-            const I = Icon as typeof Feather;
-            return (
-              <div key={t as string} className="rounded-2xl border border-border p-6">
-                <I className="h-6 w-6 text-primary" />
-                <h3 className="mt-3 text-lg font-semibold">{t as string}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{d as string}</p>
-              </div>
-            );
-          })}
+      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-20">
+        <div className="surface-card grid gap-6 overflow-hidden p-6 sm:p-8 md:grid-cols-[1fr_auto] md:items-center md:p-10">
+          <div>
+            <p className="editorial-eyebrow"><Library className="h-4 w-4" /> Seu próximo capítulo começa aqui</p>
+            <h2 className="mt-3 text-3xl font-semibold">Uma ideia não precisa estar pronta para começar.</h2>
+            <p className="mt-3 max-w-2xl leading-7 text-muted-foreground">Traga um rascunho, uma cena, uma pergunta ou apenas uma vontade de escrever. A Lia ajuda você a encontrar o próximo passo.</p>
+          </div>
+          <Link to="/assistente" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground transition hover:brightness-110">Começar agora <ArrowRight className="h-4 w-4" /></Link>
         </div>
       </section>
 
-      <footer className="border-t border-border py-8 text-center text-sm text-muted-foreground">
-        Letria · Toda ideia merece ganhar vida.
+      <footer className="border-t border-border/70 bg-muted/35">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-primary" /><span className="font-serif text-base font-semibold text-foreground">Letria.</span><span>· Toda ideia merece ganhar vida.</span></div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2"><Link to="/planos" className="hover:text-foreground">Planos</Link><Link to="/ferramentas" className="hover:text-foreground">Ferramentas</Link><Link to="/assistente" className="hover:text-foreground">Falar com a Lia</Link></div>
+        </div>
       </footer>
     </main>
   );
