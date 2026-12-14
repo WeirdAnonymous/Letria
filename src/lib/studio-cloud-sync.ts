@@ -95,14 +95,14 @@ export function startStudioCloudSync(
       else {
         userId = null;
         ready = false;
-        onState("local", "Entre na sua conta para sincronizar o Estúdio entre dispositivos.");
+        onState("local", "Salvo apenas neste aparelho (local). Entre na conta para sincronizar na nuvem.");
       }
     }, 0);
   });
   void supabase.auth.getSession().then(({ data }) => {
     if (disposed) return;
     if (data.session?.user) void load(data.session.user.id);
-    else onState("local", "Entre na sua conta para sincronizar o Estúdio entre dispositivos.");
+    else onState("local", "Salvo apenas neste aparelho (local). Entre na conta para sincronizar na nuvem.");
   });
 
   const onOnline = () => scheduleSave();

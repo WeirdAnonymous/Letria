@@ -7,7 +7,7 @@ import {
 } from "@/lib/studio-data";
 import { markLocalChange } from "@/lib/sync-state";
 
-export const MAX_INPUT_CHARS = 200_000;
+export const MAX_INPUT_CHARS = 400_000;
 export const DAILY_WORD_GOAL_DEFAULT = 500;
 
 const PROJECTS_KEY = "letria.projects.v1";
@@ -15,7 +15,7 @@ const DRAFTS_KEY = "letria.drafts.v1";
 const TOOL_WORKSPACE_KEY = "letria.tools-workspace.v1";
 const TOOL_VERSIONS_KEY = "letria.tool-versions.v1";
 
-const MAX_PROJECT_VERSIONS = 100;
+const MAX_PROJECT_VERSIONS = 250;
 const MAX_DAILY_WORDS = 10_000_000;
 
 export type StoredMessage = {
