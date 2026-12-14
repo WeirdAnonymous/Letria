@@ -7,7 +7,7 @@ const msg = (role: "user" | "assistant", content: string) => ({ role, content })
 
 describe("estratégia de contexto", () => {
   it("respeita o máximo de mensagens", () => {
-    const many = Array.from({ length: 200 }, (_, i) => msg(i % 2 ? "assistant" : "user", `m${i}`));
+    const many = Array.from({ length: 300 }, (_, i) => msg(i % 2 ? "assistant" : "user", `m${i}`));
     expect(fitHistory(many).messages.length).toBeLessThanOrEqual(CHAT_HISTORY_MAX_MESSAGES);
   });
   it("corta pelo orçamento mantendo as mais novas e começando pelo autor", () => {
