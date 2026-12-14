@@ -53,7 +53,7 @@ export function projectMemoryPrompt(
   const share = Math.floor(MEMORY_CHAR_BUDGET / filled.length);
   const content = filled.map(
     ([key, label]) =>
-      `${label}:\n<conteudo_do_projeto>\n${selectRelevant(memory[key]!, focus, Math.max(share, 4000))}\n</conteudo_do_projeto>`,
+      `${label}:\n<conteudo_do_projeto>\n${selectRelevant(memory[key]!, focus, Math.max(share, 12000))}\n</conteudo_do_projeto>`,
   );
 
   return `

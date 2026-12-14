@@ -4,11 +4,11 @@
 // O que fica de fora continua coberto pelo "Resumo da história" da memória do projeto.
 
 /** Quantas mensagens recentes entram no contexto enviado à Lia. */
-export const CHAT_HISTORY_MAX_MESSAGES = 120;
+export const CHAT_HISTORY_MAX_MESSAGES = 240;
 /** Orçamento de caracteres do histórico recente (o que passa disso cai no resumo da memória). */
-export const CHAT_HISTORY_CHAR_BUDGET = 320_000;
+export const CHAT_HISTORY_CHAR_BUDGET = 640_000;
 /** Orçamento total dos campos de memória do projeto no prompt. */
-export const MEMORY_CHAR_BUDGET = 240_000;
+export const MEMORY_CHAR_BUDGET = 480_000;
 
 export type ContextMessage = { role: "user" | "assistant"; content: string };
 

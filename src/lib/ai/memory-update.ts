@@ -104,7 +104,7 @@ export function pendingMessageCount(messages: StoredMessage[], cursor: string | 
 }
 
 /** A partir deste número de mensagens pendentes, sugerimos atualizar a memória. */
-export const MEMORY_UPDATE_THRESHOLD = 12;
+export const MEMORY_UPDATE_THRESHOLD = 16;
 
 /** Texto de um lote: nunca passa de `room` caracteres, mesmo com memória grande. */
 export function batchText(memory: ProjectMemory, batch: StoredMessage[], room: number) {
