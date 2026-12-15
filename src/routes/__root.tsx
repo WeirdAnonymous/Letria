@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { SiteHeader, LiaHelp } from "../components/site-chrome";
 import { AgeGate } from "../components/age-gate";
+import { applyAccent, readPrefs } from "../lib/personalization";
 import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
@@ -128,6 +129,9 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  useEffect(() => {
+    applyAccent(readPrefs().accentHue);
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

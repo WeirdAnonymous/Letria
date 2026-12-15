@@ -268,7 +268,22 @@ function Assistente() {
           Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
       );
       setProjects(initial);
-      setActiveId(initial[0]!.id);
+      let startId = initial[0]!.id;
+      try {
+        const wanted = window.sessionStorage.getItem("letria.open-project");
+        if (wanted) {
+          window.sessionStorage.removeItem("letria.open-project");
+          if (initial.some((project) => project.id === wanted)) startId = wanted;
+        }
+        const pending = window.sessionStorage.getItem("letria.pending-prompt");
+        if (pending) {
+          window.sessionStorage.removeItem("letria.pending-prompt");
+          setInput(pending.slice(0, MAX_INPUT_CHARS));
+        }
+      } catch {
+        // sem sessionStorage: abre o projeto mais recente
+      }
+      setActiveId(startId);
       try {
         const stored = window.localStorage.getItem("letria.autoMemory.v1");
         if (stored === "0" || stored === "false") setAutoMemory(false);
@@ -1152,15 +1167,27 @@ function Assistente() {
               }}
             />
             <div className="flex items-end gap-2">
-              <button
-                type="button"
-                onClick={() => setOptionsOpen(true)}
-                aria-label="Opções do chat"
-                title="Modo da Lia, modelos, memória e mais"
-                className="shrink-0 rounded-xl border border-border p-3 text-muted-foreground hover:bg-accent hover:text-foreground"
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-              </button>
+              <div className="flex shrink-0 flex-col gap-1">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={busy}
+                  aria-label="Anexar arquivo"
+                  title="Anexar .txt, .docx ou .pdf (extraímos o texto; imagens não são enviadas)"
+                  className="rounded-xl border border-border p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+                >
+                  <Paperclip className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOptionsOpen(true)}
+                  aria-label="Opções do chat"
+                  title="Modo da Lia, modelos, memória e mais"
+                  className="rounded-xl border border-border p-2.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                </button>
+              </div>
               <textarea
                 value={input}
                 maxLength={MAX_INPUT_CHARS}
@@ -1299,21 +1326,7 @@ function Assistente() {
                     >
                       <BookOpen className="h-4 w-4" /> Continuar história
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOptionsOpen(false);
-                        fileInputRef.current?.click();
-                      }}
-                      disabled={busy}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm hover:bg-accent disabled:opacity-50"
-                    >
-                      <Paperclip className="h-4 w-4" /> Anexar .txt/.docx/.pdf
-                    </button>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Arquivos: extraímos o texto; imagens e OCR não são enviados.
-                  </p>
                 </section>
 
                 <section className="grid gap-2">
