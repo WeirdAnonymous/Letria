@@ -13,6 +13,8 @@ import {
   Gem,
   Library,
   Search,
+  Palette,
+  FilePenLine,
 } from "lucide-react";
 import liaAvatar from "@/assets/lia-avatar.jpg";
 import { Button } from "@/components/ui/button";
@@ -43,7 +45,7 @@ function ThemeToggle() {
     document.documentElement.classList.toggle("dark", d);
   }, []);
   return (
-    <button
+    <Button variant="ghost" size="icon"
       aria-label={dark ? "Ativar tema claro" : "Ativar tema escuro"}
       title={dark ? "Tema claro" : "Tema escuro"}
       onClick={() => {
@@ -55,7 +57,7 @@ function ThemeToggle() {
       className="icon-button"
     >
       {dark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
-    </button>
+    </Button>
   );
 }
 
@@ -64,6 +66,8 @@ const navigation = [
   { to: "/estudio" as const, label: "Estúdio", icon: PenLine },
   { to: "/ferramentas" as const, label: "Ferramentas", icon: BookOpen },
   { to: "/biblioteca" as const, label: "Biblioteca", icon: Library },
+  { to: "/atelie" as const, label: "Ateliê", icon: Palette },
+  { to: "/write" as const, label: "Write", icon: FilePenLine },
   { to: "/busca" as const, label: "Busca", icon: Search },
   { to: "/planos" as const, label: "Planos", icon: Gem },
 ];
@@ -75,9 +79,9 @@ export function SiteHeader() {
 
   return (
     <header className="site-header sticky top-0 z-40">
-      <div className="mx-auto flex h-[4.5rem] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+      <div className="mx-auto grid h-[4.5rem] max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-4 sm:px-6 xl:flex xl:justify-between xl:gap-3">
         <Logo />
-        <nav className="hidden items-center gap-1 md:flex" aria-label="Navegação principal">
+        <nav className="hidden min-w-0 items-center gap-0.5 xl:flex" aria-label="Navegação principal">
           {navigation.map(({ to, label, icon: Icon }) => {
             const active = pathname === to;
             return (
@@ -92,23 +96,23 @@ export function SiteHeader() {
             );
           })}
         </nav>
-        <div className="flex items-center gap-1.5">
-          <Button asChild variant="ghost" size="icon" className="md:hidden"><Link to="/busca" aria-label="Busca universal" title="Busca universal"><Search /></Link></Button>
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+          <Button asChild variant="ghost" size="icon" className="xl:hidden"><Link to="/busca" aria-label="Busca universal" title="Busca universal"><Search /></Link></Button>
           <ThemeToggle />
           <AccountButton />
-          <button
+          <Button variant="ghost" size="icon"
             type="button"
-            className="icon-button md:hidden"
+            className="icon-button xl:hidden"
             aria-label={mobileOpen ? "Fechar menu" : "Abrir menu"}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((value) => !value)}
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
+          </Button>
         </div>
       </div>
       {mobileOpen && (
-        <div className="border-t border-border/70 bg-background px-4 py-3 shadow-lg md:hidden">
+        <div className="max-h-[calc(100dvh-4.5rem)] overflow-y-auto border-t border-border/70 bg-background px-4 py-3 shadow-lg xl:hidden">
           <nav className="mx-auto grid max-w-7xl gap-1" aria-label="Navegação móvel">
             {navigation.map(({ to, label, icon: Icon }) => (
               <Link
