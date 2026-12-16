@@ -164,11 +164,11 @@ function mergeBackups(local: LetriaBackup, cloud: LetriaBackup): LetriaBackup {
 function applyBackup(backup: LetriaBackup) {
   return runApplyingRemote(() => {
     const results = [
-      writeProjects(backup.projects),
-      writeDrafts(backup.drafts),
-      writeToolVersions(backup.toolVersions),
-      backup.toolWorkspace ? writeToolWorkspace(backup.toolWorkspace) : true,
-      backup.studio ? writeStudio(backup.studio) : true,
+      writeProjects(backup["projects"]),
+      writeDrafts(backup["drafts"]),
+      writeToolVersions(backup["toolVersions"]),
+      backup["toolWorkspace"] ? writeToolWorkspace(backup["toolWorkspace"]) : true,
+      backup["studio"] ? writeStudio(backup["studio"]) : true,
     ];
     return results.every(Boolean);
   });
@@ -473,9 +473,9 @@ export type CloudHistoryEntry = {
 
 function summarizeBackupData(raw: unknown): string {
   const backup = typeof raw === "object" && raw ? (raw as Record<string, unknown>) : {};
-  const projects = Array.isArray(backup.projects) ? backup.projects.length : 0;
-  const hasStudio = Boolean(backup.studio);
-  const drafts = Array.isArray(backup.drafts) ? backup.drafts.length : 0;
+  const projects = Array.isArray(backup["projects"]) ? backup["projects"].length : 0;
+  const hasStudio = Boolean(backup["studio"]);
+  const drafts = Array.isArray(backup["drafts"]) ? backup["drafts"].length : 0;
   const parts = [`${projects} projeto${projects === 1 ? "" : "s"}`];
   if (drafts) parts.push(`${drafts} rascunho${drafts === 1 ? "" : "s"}`);
   if (hasStudio) parts.push("Estúdio");
@@ -535,10 +535,10 @@ export async function restoreCloudHistory(id: number): Promise<{ ok: boolean; me
     backup = parseBackup(raw);
   } else if (raw && typeof raw === "object") {
     const asRecord = raw as Record<string, unknown>;
-    if (asRecord.format === "letria-backup") {
+    if (asRecord["format"] === "letria-backup") {
       backup = parseBackup(JSON.stringify(raw));
-    } else if (asRecord.data && typeof asRecord.data === "object") {
-      backup = parseBackup(JSON.stringify(asRecord.data));
+    } else if (asRecord["data"] && typeof asRecord["data"] === "object") {
+      backup = parseBackup(JSON.stringify(asRecord["data"]));
     } else {
       // Payload direto: tenta embrulhar como backup.
       backup = parseBackup(
@@ -546,11 +546,11 @@ export async function restoreCloudHistory(id: number): Promise<{ ok: boolean; me
           format: "letria-backup",
           version: 1,
           exportedAt: new Date().toISOString(),
-          projects: asRecord.projects ?? [],
-          drafts: asRecord.drafts ?? [],
-          toolWorkspace: asRecord.toolWorkspace ?? null,
-          toolVersions: asRecord.toolVersions ?? [],
-          studio: asRecord.studio ?? null,
+          projects: asRecord["projects"] ?? [],
+          drafts: asRecord["drafts"] ?? [],
+          toolWorkspace: asRecord["toolWorkspace"] ?? null,
+          toolVersions: asRecord["toolVersions"] ?? [],
+          studio: asRecord["studio"] ?? null,
         }),
       );
     }

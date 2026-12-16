@@ -12,7 +12,8 @@ export type IdbKey =
   | "drafts"
   | "toolWorkspace"
   | "toolVersions"
-  | "meta";
+  | "meta"
+  | "studio";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

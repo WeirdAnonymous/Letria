@@ -5,9 +5,10 @@ import {
   normalizeStudioLibrary,
   type StudioLibrary,
 } from "@/lib/studio-data";
+import { mergeLegacyReferences } from "./library-migration";
 import { markLocalChange } from "@/lib/sync-state";
 
-export const MAX_INPUT_CHARS = 400_000;
+export const MAX_INPUT_CHARS = 200_000;
 export const DAILY_WORD_GOAL_DEFAULT = 500;
 
 const PROJECTS_KEY = "letria.projects.v1";
@@ -15,7 +16,7 @@ const DRAFTS_KEY = "letria.drafts.v1";
 const TOOL_WORKSPACE_KEY = "letria.tools-workspace.v1";
 const TOOL_VERSIONS_KEY = "letria.tool-versions.v1";
 
-const MAX_PROJECT_VERSIONS = 250;
+const MAX_PROJECT_VERSIONS = 100;
 const MAX_DAILY_WORDS = 10_000_000;
 
 export type StoredMessage = {
@@ -493,9 +494,14 @@ export function hydrateLocalData(): Promise<boolean> {
             ? idbWorkspace
             : null
           : lsWorkspace;
-      const studio = idbStudio
+      let studio = idbStudio
         ? normalizeStudioLibrary(idbStudio)
         : lsStudio ?? createEmptyLibrary();
+
+      try {
+        const legacy = window.localStorage.getItem("letria.reference-library.v1");
+        if (legacy) studio = mergeLegacyReferences(studio, JSON.parse(legacy));
+      } catch { /* Keep unreadable original references intact. */ }
 
       cache.projects = projects;
       cache.drafts = drafts;
@@ -504,22 +510,21 @@ export function hydrateLocalData(): Promise<boolean> {
       cache.studio = studio;
 
       // Garante persistência no IDB e remove cópias grandes do localStorage.
-      await Promise.all([
+      const saved = await Promise.all([
         idbSet("projects", projects),
         idbSet("drafts", drafts),
         idbSet("toolVersions", toolVersions),
         idbSet("toolWorkspace", toolWorkspace),
         idbSet("studio", studio),
       ]);
-      clearLocalStorageKeys();
-      try {
-        window.localStorage.removeItem(STUDIO_LS_KEY);
-      } catch {
-        /* ignore */
+      // Delete legacy copies only after every IndexedDB transaction succeeds.
+      if (saved.every(Boolean)) {
+        clearLocalStorageKeys();
+        try { window.localStorage.removeItem(STUDIO_LS_KEY); } catch { /* keep original */ }
       }
 
       storageReady = true;
-      return true;
+      return saved.every(Boolean);
     } catch (error) {
       console.error("Letria: falha ao hidratar armazenamento local.", error);
       // Fallback: pelo menos o que ainda estiver no localStorage.

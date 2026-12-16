@@ -89,7 +89,7 @@ function asString(value: unknown, fallback = "") {
 }
 
 function asId(value: unknown) {
-  return typeof value === "string" && value.trim()
+  return typeof value === "string" && value["trim"]()
     ? value
     : `id-${Math.random().toString(36).slice(2)}`;
 }
@@ -132,9 +132,9 @@ function normalizeChapters(raw: unknown): StudioChapter[] {
   return list.map((item, index) => {
     const row = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
     return {
-      id: asId(row.id),
-      title: asString(row.title, `Capítulo ${index + 1}`),
-      content: asString(row.content),
+      id: asId(row["id"]),
+      title: asString(row["title"], `Capítulo ${index + 1}`),
+      content: asString(row["content"]),
     };
   });
 }
@@ -143,15 +143,15 @@ function normalizeCharacters(raw: unknown): StudioCharacter[] {
   return (Array.isArray(raw) ? raw : []).map((item) => {
     const row = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
     return {
-      id: asId(row.id),
-      name: asString(row.name, "Sem nome"),
-      age: asString(row.age),
-      role: asString(row.role),
-      appearance: asString(row.appearance),
-      personality: asString(row.personality),
-      description: asString(row.description),
-      relationships: asString(row.relationships),
-      secrets: asString(row.secrets),
+      id: asId(row["id"]),
+      name: asString(row["name"], "Sem nome"),
+      age: asString(row["age"]),
+      role: asString(row["role"]),
+      appearance: asString(row["appearance"]),
+      personality: asString(row["personality"]),
+      description: asString(row["description"]),
+      relationships: asString(row["relationships"]),
+      secrets: asString(row["secrets"]),
     };
   });
 }
@@ -160,9 +160,9 @@ function normalizeWorld(raw: unknown): StudioWorldNote[] {
   return (Array.isArray(raw) ? raw : []).map((item) => {
     const row = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
     return {
-      id: asId(row.id),
-      title: asString(row.title, "Nota"),
-      content: asString(row.content),
+      id: asId(row["id"]),
+      title: asString(row["title"], "Nota"),
+      content: asString(row["content"]),
     };
   });
 }
@@ -171,10 +171,10 @@ function normalizeTimeline(raw: unknown): StudioTimelineEvent[] {
   return (Array.isArray(raw) ? raw : []).map((item) => {
     const row = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
     return {
-      id: asId(row.id),
-      date: asString(row.date),
-      title: asString(row.title, "Acontecimento"),
-      description: asString(row.description),
+      id: asId(row["id"]),
+      date: asString(row["date"]),
+      title: asString(row["title"], "Acontecimento"),
+      description: asString(row["description"]),
     };
   });
 }
@@ -183,12 +183,12 @@ function normalizeScenes(raw: unknown): StudioScene[] {
   return (Array.isArray(raw) ? raw : []).map((item) => {
     const row = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
     return {
-      id: asId(row.id),
-      title: asString(row.title, "Cena"),
-      summary: asString(row.summary),
-      chapterId: asString(row.chapterId),
-      characters: asString(row.characters),
-      notes: asString(row.notes),
+      id: asId(row["id"]),
+      title: asString(row["title"], "Cena"),
+      summary: asString(row["summary"]),
+      chapterId: asString(row["chapterId"]),
+      characters: asString(row["characters"]),
+      notes: asString(row["notes"]),
     };
   });
 }
@@ -207,20 +207,20 @@ export function normalizeStudioWork(raw: unknown): StudioWork {
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const now = nowIso();
   const linked =
-    typeof value.linkedProjectId === "string" && value.linkedProjectId.trim()
-      ? value.linkedProjectId.trim()
+    typeof value["linkedProjectId"] === "string" && value["linkedProjectId"].trim()
+      ? value["linkedProjectId"].trim()
       : undefined;
   return {
-    id: asId(value.id),
-    title: asString(value.title, "Obra sem título"),
-    createdAt: asString(value.createdAt, now),
-    updatedAt: asString(value.updatedAt, now),
+    id: asId(value["id"]),
+    title: asString(value["title"], "Obra sem título"),
+    createdAt: asString(value["createdAt"], now),
+    updatedAt: asString(value["updatedAt"], now),
     ...(linked ? { linkedProjectId: linked } : {}),
-    chapters: normalizeChapters(value.chapters),
-    characters: normalizeCharacters(value.characters),
-    world: normalizeWorld(value.world),
-    timeline: normalizeTimeline(value.timeline),
-    scenes: normalizeScenes(value.scenes),
+    chapters: normalizeChapters(value["chapters"]),
+    characters: normalizeCharacters(value["characters"]),
+    world: normalizeWorld(value["world"]),
+    timeline: normalizeTimeline(value["timeline"]),
+    scenes: normalizeScenes(value["scenes"]),
   };
 }
 
@@ -229,21 +229,21 @@ function normalizeLibraryItems(raw: unknown): StudioLibraryItem[] {
   return raw.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const row = item as Record<string, unknown>;
-    const category = ["Ideia", "Referência", "Personagem", "Pesquisa"].includes(String(row.category))
-      ? (row.category as StudioLibraryItem["category"])
+    const category = ["Ideia", "Referência", "Personagem", "Pesquisa"].includes(String(row["category"]))
+      ? (row["category"] as StudioLibraryItem["category"])
       : "Referência";
-    const title = asString(row.title).trim();
+    const title = asString(row["title"]).trim();
     if (!title) return [];
     return [{
-      id: asId(row.id),
+      id: asId(row["id"]),
       title,
-      description: asString(row.description),
+      description: asString(row["description"]),
       category,
-      workId: typeof row.workId === "string" && row.workId.trim() ? row.workId : null,
-      url: asString(row.url),
-      createdAt: asString(row.createdAt, nowIso()),
-      ...(typeof row.updatedAt === "string" ? { updatedAt: row.updatedAt } : {}),
-      ...(typeof row.deletedAt === "string" ? { deletedAt: row.deletedAt } : {}),
+      workId: typeof row["workId"] === "string" && row["workId"].trim() ? row["workId"] : null,
+      url: asString(row["url"]),
+      createdAt: asString(row["createdAt"], nowIso()),
+      ...(typeof row["updatedAt"] === "string" ? { updatedAt: row["updatedAt"] } : {}),
+      ...(typeof row["deletedAt"] === "string" ? { deletedAt: row["deletedAt"] } : {}),
     }];
   });
 }
@@ -253,30 +253,30 @@ export function normalizeStudioLibrary(raw: unknown): StudioLibrary {
   if (!raw || typeof raw !== "object") return createEmptyLibrary();
   const value = raw as Record<string, unknown>;
 
-  if (Array.isArray(value.works)) {
-    const works = value.works.map(normalizeStudioWork);
-    if (!works.length) return { ...createEmptyLibrary(), libraryItems: normalizeLibraryItems(value.libraryItems) };
+  if (Array.isArray(value["works"])) {
+    const works = value["works"].map(normalizeStudioWork);
+    if (!works.length) return { ...createEmptyLibrary(), libraryItems: normalizeLibraryItems(value["libraryItems"]) };
     const active =
-      typeof value.activeWorkId === "string" && works.some((w) => w.id === value.activeWorkId)
-        ? value.activeWorkId
+      typeof value["activeWorkId"] === "string" && works.some((w) => w.id === value["activeWorkId"])
+        ? value["activeWorkId"]
         : works[0]!.id;
-    return { version: 2, works, activeWorkId: active, libraryItems: normalizeLibraryItems(value.libraryItems) };
+    return { version: 2, works, activeWorkId: active, libraryItems: normalizeLibraryItems(value["libraryItems"]) };
   }
 
   // Legado: um único StudioData com chapters no root.
-  if (Array.isArray(value.chapters) || typeof value.title === "string") {
+  if (Array.isArray(value["chapters"]) || typeof value["title"] === "string") {
     const work = normalizeStudioWork({
-      id: value.id ?? "legacy-work",
-      title: value.title,
-      createdAt: value.createdAt ?? value.updatedAt,
-      updatedAt: value.updatedAt,
-      linkedProjectId: value.linkedProjectId,
-      chapters: value.chapters,
-      characters: value.characters,
-      world: value.world,
-      timeline: value.timeline,
+      id: value["id"] ?? "legacy-work",
+      title: value["title"],
+      createdAt: value["createdAt"] ?? value["updatedAt"],
+      updatedAt: value["updatedAt"],
+      linkedProjectId: value["linkedProjectId"],
+      chapters: value["chapters"],
+      characters: value["characters"],
+      world: value["world"],
+      timeline: value["timeline"],
     });
-    return { version: 2, works: [work], activeWorkId: work.id, libraryItems: normalizeLibraryItems(value.libraryItems) };
+    return { version: 2, works: [work], activeWorkId: work.id, libraryItems: normalizeLibraryItems(value["libraryItems"]) };
   }
 
   return createEmptyLibrary();
@@ -477,7 +477,7 @@ export function searchStudioWork(work: StudioWork, query: string, limit = 40): S
         id: scene.id,
         title: scene.title || "Cena",
         snippet: "",
-        chapterId: scene.chapterId || undefined,
+        ...(scene.chapterId ? { chapterId: scene.chapterId } : {}),
       },
       `${scene.title}\n${scene.summary}\n${scene.characters}\n${scene.notes}`,
     );
