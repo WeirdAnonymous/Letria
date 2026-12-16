@@ -20,18 +20,18 @@ import {
   type LetriaErrorCode,
 } from "@/lib/ai";
 
-const MAX_BODY_BYTES = 12_000_000;
-const MAX_TOTAL_CHARS = 1_600_000;
+const MAX_BODY_BYTES = 5_000_000;
+const MAX_TOTAL_CHARS = 800_000;
 
 const modeIds = Object.keys(MODES) as [keyof typeof MODES, ...(keyof typeof MODES)[]];
 const toolIds = Object.keys(TOOLS) as [keyof typeof TOOLS, ...(keyof typeof TOOLS)[]];
 const memorySchema = z.object({
-  style: z.string().max(100_000).default(""),
-  synopsis: z.string().max(180_000),
-  world: z.string().max(300_000),
-  characters: z.string().max(400_000),
-  continuity: z.string().max(300_000),
-  summary: z.string().max(300_000).default(""),
+  style: z.string().max(40000).default(""),
+  synopsis: z.string().max(80000),
+  world: z.string().max(120000),
+  characters: z.string().max(160000),
+  continuity: z.string().max(120000),
+  summary: z.string().max(120000).default(""),
 });
 export const requestSchema = z.union([
   z.object({
@@ -55,7 +55,7 @@ export const requestSchema = z.union([
   z.object({
     tool: z.enum(toolIds),
     text: z.string().min(1).max(MAX_INPUT_CHARS),
-    instructions: z.string().max(120_000),
+    instructions: z.string().max(50000),
   }),
 ]);
 
@@ -166,7 +166,12 @@ export const Route = createFileRoute("/api/letria")({
 
         try {
           const stream = await streamLetria(
-            data,
+            "messages" in data ? {
+              mode: data.mode, messages: data.messages,
+              ...(data.memory ? { memory: data.memory } : {}),
+              ...(data.creativity !== undefined ? { creativity: data.creativity } : {}),
+              ...(data.tone ? { tone: data.tone } : {}),
+            } : data,
             request.signal,
             ({ outputChars }) => {
               release();
