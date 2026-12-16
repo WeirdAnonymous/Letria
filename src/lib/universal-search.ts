@@ -6,7 +6,7 @@
 import type { SavedDraft, WritingProject } from "./local-data";
 import type { StudioLibrary } from "./studio-data";
 
-export type UniversalArea = "estudio" | "biblioteca" | "memoria" | "conversa" | "ferramentas";
+export type UniversalArea = "estudio" | "biblioteca" | "memoria" | "conversa" | "ferramentas" | "atelie" | "write";
 
 export type UniversalHit = {
   area: UniversalArea;
@@ -19,6 +19,7 @@ export type UniversalHit = {
   workId?: string;
   chapterId?: string;
   projectId?: string;
+  draftId?: string;
   score: number;
 };
 
@@ -28,6 +29,8 @@ export const AREA_LABEL: Record<UniversalArea, string> = {
   memoria: "Memória da Lia",
   conversa: "Conversas",
   ferramentas: "Ferramentas",
+  atelie: "Ateliê",
+  write: "Write",
 };
 
 const MEMORY_LABEL: Record<string, string> = {
@@ -130,8 +133,10 @@ export function universalSearch(
     }
   }
 
-  for (const d of input.drafts)
-    add({ area: "ferramentas", kind: "Texto salvo", title: d.title || d.tool, origin: `Ferramenta: ${d.tool}` }, `${d.output}\n${d.text}`);
+  for (const d of input.drafts) {
+    const area = d.tool === "atelier" ? "atelie" : d.tool === "write" ? "write" : "ferramentas";
+    add({ area, kind: area === "atelie" ? "Experimento" : area === "write" ? "Documento" : "Texto salvo", title: d.title || d.tool, origin: `${AREA_LABEL[area]} · versão guardada`, draftId: d.id }, `${d.output}\n${d.text}`);
+  }
 
   return hits.sort((a, b) => b.score - a.score).slice(0, limit);
 }
