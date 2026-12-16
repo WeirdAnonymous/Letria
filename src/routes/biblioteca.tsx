@@ -1,12 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { BookMarked, ExternalLink, FileText, Image, Lightbulb, Plus, Search, Trash2, BookMarked } from "lucide-react";
-import { createId, readStudio, writeStudio } from "@/lib/local-data";
+import { BookMarked, ExternalLink, FileText, Image, Lightbulb, Plus, Search, Trash2 } from "lucide-react";
+import { createId, hydrateLocalData, readStudio, writeStudio } from "@/lib/local-data";
 import type { StudioLibrary, StudioLibraryItem } from "@/lib/studio-data";
 
-const KEY = "letria.reference-library.v1";
 const categories: StudioLibraryItem["category"][] = ["Ideia", "Referência", "Personagem", "Pesquisa"];
-export const Route = createFileRoute("/biblioteca")({ component: Biblioteca, head: () => ({ meta: [{ title: "Biblioteca — Letria" }, { name: "description", content: "Organize ideias, referências e materiais das suas obras." }] }) });
+export const Route = createFileRoute("/biblioteca")({ component: Biblioteca, validateSearch: (s: Record<string, unknown>): { q?: string; work?: string } => ({ ...(typeof s["q"] === "string" ? { q: s["q"] } : {}), ...(typeof s["work"] === "string" ? { work: s["work"] } : {}) }), head: () => ({ meta: [{ property: "og:title", content: "Biblioteca — Letria" }, { property: "og:description", content: "Organize ideias, referências e materiais das suas obras." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }, { title: "Biblioteca — Letria" }, { name: "description", content: "Organize ideias, referências e materiais das suas obras." }] }) });
 
 function Biblioteca() {
   const [library, setLibrary] = useState<StudioLibrary | null>(null);
@@ -21,47 +20,16 @@ function Biblioteca() {
   const [url, setUrl] = useState("");
   const [formOpen, setFormOpen] = useState(false);
 
+  const { q: initialQuery, work: requestedWork } = Route.useSearch();
   useEffect(() => {
-    const current = readStudio();
-    // Migra materiais da primeira Biblioteca local para o armazenamento do Estúdio,
-    // que já participa do backup e da sincronização da conta.
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const old = JSON.parse(raw) as Array<Record<string, unknown>>;
-        if (Array.isArray(old) && old.length) {
-          const migrated = old.flatMap((item) => {
-            const name = typeof item.title === "string" ? item.title.trim() : "";
-            if (!name) return [];
-            const oldWork = typeof item.work === "string" ? item.work : "Geral";
-            const matched = current.works.find((work) => work.title === oldWork);
-            const oldCategory = categories.includes(item.category as StudioLibraryItem["category"])
-              ? (item.category as StudioLibraryItem["category"])
-              : "Referência";
-            return [{
-              id: typeof item.id === "string" ? item.id : createId(),
-              title: name,
-              description: typeof item.description === "string" ? item.description : "",
-              category: oldCategory,
-              workId: matched?.id ?? null,
-              url: typeof item.url === "string" ? item.url : "",
-              createdAt: typeof item.createdAt === "string" ? item.createdAt : new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-            } satisfies StudioLibraryItem];
-          });
-          const known = new Set(current.libraryItems.map((item) => item.id));
-          const merged = [...current.libraryItems, ...migrated.filter((item) => !known.has(item.id))];
-          const next = { ...current, libraryItems: merged };
-          writeStudio(next);
-          localStorage.removeItem(KEY);
-          setLibrary(next);
-        } else setLibrary(current);
-      } else setLibrary(current);
-    } catch {
-      setLibrary(current);
-    }
-    setReady(true);
-  }, []);
+    let cancelled = false;
+    void hydrateLocalData().then(() => {
+      if (cancelled) return;
+      setLibrary(readStudio()); setQuery(initialQuery ?? "");
+      setWorkFilter(requestedWork ?? "Todas"); setReady(true);
+    });
+    return () => { cancelled = true; };
+  }, [initialQuery, requestedWork]);
 
   const works = library?.works ?? [];
   const items = (library?.libraryItems ?? []).filter((item) => !item.deletedAt);
@@ -103,6 +71,6 @@ function Biblioteca() {
     {formOpen && <form onSubmit={addItem} className="mt-4 grid gap-3 rounded-2xl border border-primary/30 bg-card p-4 sm:grid-cols-2"><h2 className="font-semibold sm:col-span-2">Novo material</h2><input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Título" className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm"/><select value={kind} onChange={(e) => setKind(e.target.value as StudioLibraryItem["category"])} className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm">{categories.map((c) => <option key={c}>{c}</option>)}</select><select value={workId} onChange={(e) => setWorkId(e.target.value)} className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm"><option value="general">Biblioteca geral</option>{works.map((work) => <option key={work.id} value={work.id}>{work.title}</option>)}</select><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Link de referência (opcional)" type="url" className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm"/><textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Descrição, ideia ou observações..." rows={3} className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm sm:col-span-2"/><div className="flex justify-end gap-2 sm:col-span-2"><button type="button" onClick={() => setFormOpen(false)} className="rounded-full px-4 py-2 text-sm hover:bg-muted">Cancelar</button><button className="rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground">Salvar na Biblioteca</button></div></form>}
     <div className="mt-6 flex items-center justify-between"><h2 className="font-semibold">Materiais salvos</h2><span className="text-xs text-muted-foreground">{filtered.length} {filtered.length === 1 ? "item" : "itens"}</span></div>
     {filtered.length ? <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{filtered.map((item) => { const ItemIcon = Icon(item.category); const owner = works.find((work) => work.id === item.workId)?.title ?? "Biblioteca geral"; return <article key={item.id} className="group rounded-2xl border border-border bg-card p-4 transition-all hover:-translate-y-0.5 hover:shadow-elegant"><div className="flex items-start justify-between"><span className="rounded-xl bg-secondary p-2.5 text-secondary-foreground"><ItemIcon className="h-5 w-5"/></span><button onClick={() => removeItem(item)} aria-label={`Remover ${item.title}`} className="rounded-lg p-2 text-muted-foreground opacity-70 hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-4 w-4"/></button></div><p className="mt-4 text-xs font-medium text-primary">{item.category} · {owner}</p><h3 className="mt-1 font-semibold">{item.title}</h3>{item.description && <p className="mt-2 line-clamp-4 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{item.description}</p>}{item.url && <a href={item.url} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">Abrir referência <ExternalLink className="h-3 w-3"/></a>}</article>; })}</div> : <div className="mt-4 rounded-2xl border border-dashed border-border px-5 py-14 text-center"><BookMarked className="mx-auto h-8 w-8 text-muted-foreground"/><h3 className="mt-3 font-semibold">Sua Biblioteca está esperando por ideias</h3><p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Adicione referências, personagens, pesquisas e anotações para encontrá-las facilmente depois.</p><button onClick={() => setFormOpen(true)} className="mt-4 rounded-full bg-primary px-4 py-2 text-sm text-primary-foreground">Adicionar primeiro material</button></div>}
-    <p className="mt-6 text-xs text-muted-foreground">Os materiais agora fazem parte dos dados do Estúdio e entram no backup e na sincronização da conta. Materiais associados a uma obra são enviados à Lia apenas quando a conversa está vinculada àquela obra.</p>
+    <p className="mt-6 text-xs text-muted-foreground">Os materiais são salvos neste aparelho e incluídos no backup do Estúdio. A sincronização depende de uma conta e do serviço de nuvem configurado. Materiais associados a uma obra são enviados à Lia apenas quando a conversa está vinculada àquela obra.</p>
   </main>;
 }
