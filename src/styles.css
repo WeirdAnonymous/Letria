@@ -1,6 +1,6 @@
 @import "tailwindcss" source(none);
-@source "../src";
 @import "tw-animate-css";
+@source "../src";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -75,60 +75,8 @@
     radial-gradient(ellipse at 76% 8%, oklch(0.91 0.055 315 / 0.58), transparent 42%),
     radial-gradient(ellipse at 5% 55%, oklch(0.94 0.04 75 / 0.65), transparent 48%);
   --shadow-elegant: 0 22px 60px -28px oklch(0.38 0.09 305 / 0.32);
-}
-
-html[data-letria-theme="classico"] {
-  --background: oklch(0.982 0.01 82);
-  --card: oklch(0.998 0.005 82);
-  --secondary: oklch(0.935 0.03 80);
-  --secondary-foreground: oklch(0.3 0.055 55);
-  --accent: oklch(0.91 0.055 78);
-  --accent-foreground: oklch(0.32 0.065 55);
-}
-
-html[data-letria-theme="papel"] {
-  --background: oklch(0.962 0.018 84);
-  --foreground: oklch(0.23 0.03 65);
-  --card: oklch(0.985 0.012 84);
-  --card-foreground: oklch(0.23 0.03 65);
-  --muted: oklch(0.935 0.018 84);
-  --muted-foreground: oklch(0.48 0.025 65);
-  --border: oklch(0.86 0.022 78);
-}
-
-html[data-letria-accent="dourado"] {
-  --primary: oklch(0.56 0.125 74);
-  --primary-glow: oklch(0.75 0.1 76);
-  --ring: oklch(0.66 0.11 74);
-  --gradient-primary: linear-gradient(125deg, oklch(0.52 0.12 72), oklch(0.68 0.11 82));
-}
-
-html[data-letria-accent="lavanda"] {
-  --primary: oklch(0.52 0.13 302);
-  --primary-glow: oklch(0.72 0.1 312);
-  --ring: oklch(0.65 0.11 302);
-  --gradient-primary: linear-gradient(125deg, oklch(0.49 0.13 300), oklch(0.66 0.11 316));
-}
-
-html[data-letria-accent="esmeralda"] {
-  --primary: oklch(0.48 0.11 162);
-  --primary-glow: oklch(0.68 0.09 165);
-  --ring: oklch(0.62 0.095 162);
-  --gradient-primary: linear-gradient(125deg, oklch(0.44 0.11 160), oklch(0.58 0.1 172));
-}
-
-html[data-letria-style="minimalista"] {
-  --radius: 0.75rem;
-  --shadow-elegant: 0 8px 24px -18px oklch(0.25 0.04 300 / 0.18);
-}
-
-html[data-letria-style="aconchegante"] {
-  --radius: 1.45rem;
-  --shadow-elegant: 0 26px 64px -26px oklch(0.4 0.09 308 / 0.36);
-}
-
-html[data-letria-style="foco"] .editorial-eyebrow {
-  letter-spacing: 0.09em;
+  --print-background: white;
+  --print-foreground: black;
 }
 
 .dark {
@@ -170,9 +118,33 @@ html[data-letria-style="foco"] .editorial-eyebrow {
     font-feature-settings: "ss01" on;
     -webkit-font-smoothing: antialiased;
   }
-  h1, h2, h3, h4 { font-family: var(--font-serif); letter-spacing: -0.025em; }
+  h1, h2, h3, h4 { font-family: var(--font-serif); letter-spacing: 0; }
+  main { min-width: 0; overflow-wrap: anywhere; }
+  main input, main select, main textarea { min-width: 0; max-width: 100%; }
   button, a { -webkit-tap-highlight-color: transparent; }
   ::selection { background: color-mix(in oklab, var(--primary) 24%, transparent); }
+}
+
+.book-title-page { display: flex; min-height: 320px; flex-direction: column; justify-content: center; padding-block: 3rem; }
+.book-contents { padding-block: 3rem; border-top: 1px solid var(--border); }
+.book-chapter { padding-block: 3rem; border-top: 1px solid var(--border); }
+[data-book-font="sans"] .book-body { font-family: var(--font-sans); }
+[data-book-size="small"] .book-body { font-size: 14px; }
+[data-book-size="medium"] .book-body { font-size: 16px; }
+[data-book-size="large"] .book-body { font-size: 18px; }
+.letria-print-book { display: none; }
+
+@media print {
+  @page { size: A5; margin: 16mm; }
+  body { background: var(--print-background); color: var(--print-foreground); }
+  body > :not(.letria-print-book) { display: none !important; }
+  .letria-print-book { display: block; color: var(--print-foreground); }
+  .letria-print-book .book-title-page { min-height: 140mm; }
+  .letria-print-book .book-contents, .letria-print-book .book-chapter { break-before: page; border: 0; padding-block: 0; }
+  .letria-print-book h1, .letria-print-book h2 { break-after: avoid; }
+  .letria-print-book p, .letria-print-book .book-body { orphans: 3; widows: 3; }
+  .letria-print-book a { color: inherit; text-decoration: none; }
+  .letria-print-book .text-muted-foreground { color: inherit; }
 }
 
 @utility bg-gradient-primary { background-image: var(--gradient-primary); }
@@ -250,7 +222,7 @@ html[data-letria-style="foco"] .editorial-eyebrow {
   }
   .surface-card {
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: 1.35rem;
     background: var(--card);
     box-shadow: 0 8px 28px -24px oklch(0.3 0.04 300 / .35);
   }
