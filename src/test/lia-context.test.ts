@@ -7,7 +7,7 @@ const msg = (role: "user" | "assistant", content: string) => ({ role, content })
 
 describe("estratégia de contexto", () => {
   it("respeita o máximo de mensagens", () => {
-    const many = Array.from({ length: 300 }, (_, i) => msg(i % 2 ? "assistant" : "user", `m${i}`));
+    const many = Array.from({ length: 200 }, (_, i) => msg(i % 2 ? "assistant" : "user", `m${i}`));
     expect(fitHistory(many).messages.length).toBeLessThanOrEqual(CHAT_HISTORY_MAX_MESSAGES);
   });
   it("corta pelo orçamento mantendo as mais novas e começando pelo autor", () => {
@@ -24,7 +24,7 @@ describe("estratégia de contexto", () => {
     expect(fitHistory([msg("user", "x".repeat(500))], 10).messages).toHaveLength(1);
   });
   it("avisa a Lia quando mensagens antigas ficaram de fora", () => {
-    const many = Array.from({ length: 100 }, (_, i) => msg(i % 2 ? "assistant" : "user", `m${i}`));
+    const many = Array.from({ length: 130 }, (_, i) => msg(i % 2 ? "assistant" : "user", `m${i}`));
     expect(buildChatPrompt({ mode: "escritor", messages: many }).system).toContain(
       "Resumo da história até agora",
     );

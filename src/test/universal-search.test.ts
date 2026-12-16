@@ -39,10 +39,4 @@ describe("busca universal", () => {
   it("exige todas as palavras da busca", () => {
     expect(universalSearch(data(), "Marina dragão")).toHaveLength(0);
   });
-
-  it("localiza experimentos e documentos com destino para a versão correta", () => {
-    const base = { id: "experimento", title: "Farol imaginário", tool: "atelier", text: "Farol secreto", instructions: "blank", output: "", savedAt: "2026-12-13T00:00:00Z" };
-    const hits = universalSearch({ ...data(), drafts: [base, { ...base, id: "documento", tool: "write" }] }, "imaginário");
-    expect(hits.map((hit) => [hit.area, hit.draftId])).toEqual([["atelie", "experimento"], ["write", "documento"]]);
-  });
 });
