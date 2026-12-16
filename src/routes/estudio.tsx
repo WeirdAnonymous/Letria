@@ -48,13 +48,26 @@ import {
 } from "@/lib/studio-data";
 import { diffLines, diffStats } from "@/lib/text-diff";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
+import { BookPreview } from "@/components/book-preview";
+import { Button } from "@/components/ui/button";
+import { moveChapter } from "@/lib/creative-transfer";
+import { ArrowDown, ArrowUp } from "lucide-react";
 
-type Tab = "manuscript" | "scenes" | "characters" | "world" | "timeline" | "map";
+type Tab = "manuscript" | "scenes" | "characters" | "world" | "timeline" | "map" | "editorial";
 
 export const Route = createFileRoute("/estudio")({
+  validateSearch: (s: Record<string, unknown>): { work?: string; chapter?: string; kind?: string } => ({
+    ...(typeof s["work"] === "string" ? { work: s["work"] } : {}),
+    ...(typeof s["chapter"] === "string" ? { chapter: s["chapter"] } : {}),
+    ...(typeof s["kind"] === "string" ? { kind: s["kind"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Estúdio de escrita — Letria" },
+      { property: "og:title", content: "Estúdio de escrita — Letria" },
+      { property: "og:description", content: "Escreva e organize sua obra, personagens, universo e cronologia." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       {
         name: "description",
         content: "Escreva e organize sua obra, personagens, universo e cronologia.",
@@ -73,6 +86,7 @@ function patchCharacter(
 }
 
 function Studio() {
+  const target = Route.useSearch();
   const [library, setLibrary] = useState<StudioLibrary | null>(null);
   const [chatProjects, setChatProjects] = useState<{ id: string; title: string }[]>([]);
   const [activeChapterId, setActiveChapterId] = useState("");
@@ -107,17 +121,19 @@ function Studio() {
     void (async () => {
       await hydrateLocalData();
       if (cancelled) return;
-      const studio = readStudio();
+      const existing = readStudio();
+      const studio = target.work && existing.works.some((w) => w.id === target.work) ? { ...existing, activeWorkId: target.work } : existing;
       setLibrary(studio);
       const work = getActiveWork(studio);
-      setActiveChapterId(work.chapters[0]?.id ?? "");
+      setActiveChapterId(work.chapters.find((c) => c.id === target.chapter)?.id ?? work.chapters[0]?.id ?? "");
+      setTab(target.kind === "Personagem" ? "characters" : target.kind === "Universo" ? "world" : target.kind === "Cronologia" ? "timeline" : target.kind === "Cena" ? "scenes" : "manuscript");
       setChatProjects(readProjects().map((p) => ({ id: p.id, title: p.title })));
       setHydrated(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [target.work, target.chapter, target.kind]);
 
   useEffect(() => {
     if (!hydrated || !library) return;
@@ -158,12 +174,17 @@ function Studio() {
       return;
     }
     const works = library.works.filter((w) => w.id !== data.id);
-    setLibrary({ ...library, version: 2, works, activeWorkId: works[0]!.id });
-    setActiveChapterId(works[0]!.chapters[0]?.id ?? "");
+    const first = works[0];
+    if (!first) return;
+    setLibrary({ ...library, version: 2, works, activeWorkId: first.id });
+    setActiveChapterId(first.chapters[0]?.id ?? "");
   }
 
   function linkProject(projectId: string) {
-    updateWork({ linkedProjectId: projectId || undefined });
+    if (!library || !data) return;
+    const { linkedProjectId: _previous, ...unlinked } = data;
+    const next = projectId ? { ...data, linkedProjectId: projectId } : unlinked;
+    setLibrary({ ...library, works: library.works.map((w) => w.id === data.id ? { ...next, updatedAt: new Date().toISOString() } : w) });
     setNotice(
       projectId
         ? "Obra vinculada ao projeto do Assistente. A memória da Lia usará esse projeto."
@@ -411,7 +432,7 @@ function Studio() {
       setNotice("Nenhum projeto no Assistente. Crie e vincule um projeto a esta obra.");
       return;
     }
-    let target = data.linkedProjectId
+    const target = data.linkedProjectId
       ? projects.find((p) => p.id === data.linkedProjectId)
       : undefined;
     if (!target) {
@@ -422,7 +443,7 @@ function Studio() {
     }
     writeProjects(
       projects.map((project) =>
-        project.id === target!.id
+        project.id === target.id
           ? {
               ...project,
               memory: { ...project.memory, ...patch },
@@ -448,6 +469,7 @@ function Studio() {
     { id: "world", label: "Universo", icon: Globe2 },
     { id: "timeline", label: "Cronologia", icon: Clock3 },
     { id: "map", label: "Mapa", icon: Network },
+    { id: "editorial", label: "Preparação", icon: BookOpen },
   ];
 
   if (!library || !data) {
@@ -459,14 +481,14 @@ function Studio() {
   }
 
   return (
-    <main className={`mx-auto min-h-[calc(100vh-4rem)] px-4 py-8 transition-all ${readingMode ? "max-w-3xl" : "max-w-6xl"}`}>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
+    <main className={`mx-auto min-h-[calc(100vh-4rem)] w-full min-w-0 px-4 py-8 pb-28 transition-all ${readingMode ? "max-w-3xl" : "max-w-6xl"}`}>
+      <div className="mb-6 grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
+        <div className="min-w-0">
           <p className="text-sm font-medium text-primary">LETRIA · ESTÚDIO</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Seu espaço de criação</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Manuscrito, banco de personagens, universo e cronologia — salvos neste aparelho e na
-            conta (quando estiver logada).
+            Manuscrito, personagens, universo e cronologia — salvos neste aparelho.
+            A sincronização depende de conta e serviço de nuvem configurados.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -591,11 +613,11 @@ function Studio() {
           <label className="min-w-[12rem] flex-1 text-xs text-muted-foreground">
             OBRA ATIVA
             <select
-              value={library!.activeWorkId}
+              value={library.activeWorkId}
               onChange={(event) => selectWork(event.target.value)}
               className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
             >
-              {library!.works.map((work) => (
+              {library.works.map((work) => (
                 <option key={work.id} value={work.id}>
                   {work.title || "Sem título"}
                 </option>
@@ -656,7 +678,7 @@ function Studio() {
           />
         </label>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Save className="h-4 w-4" /> Salvamento automático · nuvem com login
+          <Save className="h-4 w-4 shrink-0" /> Salvamento automático neste aparelho
         </div>
       </div>
 
@@ -681,7 +703,7 @@ function Studio() {
       </div>}
 
       {tab === "manuscript" && (
-        <div className={readingMode ? "mx-auto max-w-2xl" : "grid gap-4 lg:grid-cols-[230px_1fr]"}>
+        <div className={readingMode ? "mx-auto min-w-0 max-w-2xl" : "grid min-w-0 gap-4 lg:grid-cols-[230px_minmax(0,1fr)]"}>
           {!readingMode && <aside className="rounded-2xl border border-border bg-card p-3">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-semibold">Capítulos</h2>
@@ -696,19 +718,19 @@ function Studio() {
             </div>
             <div className="grid gap-1">
               {data.chapters.map((chapter, index) => (
-                <button
-                  key={chapter.id}
-                  type="button"
-                  onClick={() => setActiveChapterId(chapter.id)}
-                  className={`rounded-lg px-3 py-2 text-left text-sm ${chapter.id === activeChapter?.id ? "bg-secondary font-medium text-secondary-foreground" : "hover:bg-muted"}`}
-                >
-                  <span className="mr-2 text-muted-foreground">{index + 1}.</span>
-                  {chapter.title || "Sem título"}
-                </button>
+                <div key={chapter.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
+                  <Button variant={chapter.id === activeChapter?.id ? "secondary" : "ghost"} onClick={() => setActiveChapterId(chapter.id)} className="h-auto min-w-0 justify-start whitespace-normal px-2 py-2 text-left">
+                    <span className="shrink-0 text-muted-foreground">{index + 1}.</span><span className="min-w-0 break-words">{chapter.title || "Sem título"}</span>
+                  </Button>
+                  <div className="flex shrink-0">
+                    <Button variant="ghost" size="icon" className="h-8 w-7" aria-label={`Mover ${chapter.title || "capítulo"} para cima`} title="Mover capítulo para cima" disabled={index === 0} onClick={() => updateWork({ chapters: moveChapter(data.chapters, chapter.id, -1) })}><ArrowUp /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-7" aria-label={`Mover ${chapter.title || "capítulo"} para baixo`} title="Mover capítulo para baixo" disabled={index === data.chapters.length - 1} onClick={() => updateWork({ chapters: moveChapter(data.chapters, chapter.id, 1) })}><ArrowDown /></Button>
+                  </div>
+                </div>
               ))}
             </div>
           </aside>}
-          <section className={readingMode ? "rounded-2xl bg-background px-2 py-8 sm:px-8" : "rounded-2xl border border-border bg-card p-4 sm:p-6"}>
+          <section className={readingMode ? "min-w-0 rounded-2xl bg-background px-2 py-8 sm:px-8" : "min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-6"}>
             {!readingMode && <input
               value={activeChapter?.title ?? ""}
               onChange={(event) => updateChapter({ title: event.target.value })}
@@ -962,6 +984,8 @@ function Studio() {
           )}
         </section>
       )}
+
+      {tab === "editorial" && <BookPreview key={data.id} work={data} />}
 
       {tab === "characters" && (
         <section className="rounded-2xl border border-border bg-card p-4 sm:p-6">

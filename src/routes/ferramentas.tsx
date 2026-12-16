@@ -2,6 +2,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Copy, FolderOpen, RotateCcw, Save, Search, Square, Trash2, Wand2 } from "lucide-react";
 import { Markdown } from "@/components/markdown";
+import { Button } from "@/components/ui/button";
+import { CreativeDestinationPicker } from "@/components/creative-destination";
+import { TextComparison } from "@/components/text-comparison";
 import { TOOLS, type ToolId } from "@/lib/letria-prompts";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 import {
@@ -20,6 +23,7 @@ import {
 } from "@/lib/local-data";
 
 export const Route = createFileRoute("/ferramentas")({
+  validateSearch: (search: Record<string, unknown>): { draft?: string } => ({ ...(typeof search["draft"] === "string" ? { draft: search["draft"] } : {}) }),
   head: () => ({
     meta: [
       { title: "Ferramentas de escrita — Letria" },
@@ -28,7 +32,7 @@ export const Route = createFileRoute("/ferramentas")({
         content: "Melhore, corrija, resuma, traduza e continue seus textos com IA.",
       },
       { property: "og:title", content: "Ferramentas de escrita — Letria" },
-      { property: "og:description", content: "15 ferramentas universais de escrita com IA." },
+      { property: "og:description", content: "Ferramentas de escrita, comparação de versões e integração com suas obras." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -37,6 +41,7 @@ export const Route = createFileRoute("/ferramentas")({
 });
 
 function Ferramentas() {
+  const { draft: requestedDraft } = Route.useSearch();
   const [tool, setTool] = useState<ToolId>("melhorar");
   const [toolSearch, setToolSearch] = useState("");
   const [toolCategory, setToolCategory] = useState("Todas");
@@ -51,6 +56,8 @@ function Ferramentas() {
   const [workspaceWarning, setWorkspaceWarning] = useState(false);
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
+  const [comparison, setComparison] = useState("original");
+  const [transferSource, setTransferSource] = useState("output");
   const [abortController, setAbortController] = useState<AbortController | null>(null);
 
   useEffect(() => {
@@ -60,7 +67,7 @@ function Ferramentas() {
       if (cancelled) return;
       setDrafts(readDrafts());
       setVersions(readToolVersions());
-      const workspace = readToolWorkspace();
+      const workspace = readDrafts().find((draft) => draft.id === requestedDraft) ?? readToolWorkspace();
       if (workspace) {
         if (Object.prototype.hasOwnProperty.call(TOOLS, workspace.tool)) {
           setTool(workspace.tool as ToolId);
@@ -74,7 +81,7 @@ function Ferramentas() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [requestedDraft]);
 
   useEffect(() => {
     if (hydrated) {
@@ -183,34 +190,41 @@ function Ferramentas() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10 pb-28">
-      <h1 className="text-4xl font-semibold">Ferramentas de escrita</h1>
+    <main className="mx-auto w-full min-w-0 max-w-6xl px-4 py-8 pb-28 sm:py-10">
+      <h1 className="text-3xl font-semibold sm:text-4xl">Ferramentas de escrita</h1>
       <p className="mt-2 text-muted-foreground">
         Escolha uma ferramenta, cole seu texto ou descreva o que precisa.
       </p>
-      <div className="mt-8 grid gap-8 lg:grid-cols-[280px_minmax(0,1fr)]">
-        <div className="space-y-3">
+      <div className="mt-6 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 lg:mt-8 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-8">
+        <div className="min-w-0 space-y-3">
           <label className="relative block"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><input value={toolSearch} onChange={(event) => setToolSearch(event.target.value)} placeholder="Buscar ferramenta..." className="w-full rounded-xl border border-border bg-card py-2.5 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring"/></label>
           <div className="flex flex-wrap gap-1.5">{["Todas", "Criatividade", "Revisão", "Organização", "Adaptação"].map((name) => <button key={name} type="button" onClick={() => setToolCategory(name)} className={`rounded-full px-3 py-1.5 text-xs ${toolCategory === name ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>{name}</button>)}</div>
-          <div className="flex gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+          <label className="block text-sm font-medium lg:hidden">
+            Ferramenta selecionada
+            <select aria-label="Ferramenta selecionada" value={tool} onChange={(event) => setTool(event.target.value as ToolId)} className="mt-2 w-full min-w-0 rounded-lg border border-border bg-card px-3 py-3 text-sm">
+              {(Object.keys(TOOLS) as ToolId[]).filter((id) => !("hidden" in TOOLS[id])).map((id) => <option key={id} value={id}>{TOOLS[id].label}</option>)}
+            </select>
+          </label>
+          <div className={`min-w-0 grid-cols-2 gap-2 lg:grid lg:grid-cols-1 ${toolSearch.trim() || toolCategory !== "Todas" ? "grid" : "hidden"}`}>
           {(Object.keys(TOOLS) as ToolId[])
             .filter((id) => !("hidden" in TOOLS[id]))
             .filter((id) => { const label = TOOLS[id].label.toLocaleLowerCase(); const hint = TOOLS[id].hint.toLocaleLowerCase(); const groups: Record<string, string[]> = { Criatividade: ["escrever", "ideias", "titulos", "criar_cena", "desenvolver_personagem"], Revisão: ["melhorar", "gramatica", "estilo", "repeticoes", "analisar_narrativa", "melhorar_dialogos", "analisar_coerencia", "reformular_paragrafos"], Organização: ["reorganizar", "resumir", "palavras"], Adaptação: ["expandir", "encurtar", "traduzir", "publico", "continuar"] }; return (toolCategory === "Todas" || groups[toolCategory]?.includes(id)) && (!toolSearch || `${label} ${hint}`.includes(toolSearch.toLocaleLowerCase())); })
             .map((id) => (
-              <button
+              <Button variant={tool === id ? "secondary" : "ghost"}
                 key={id}
                 onClick={() => setTool(id)}
-                className={`shrink-0 rounded-xl px-4 py-2.5 text-left text-sm transition-colors ${tool === id ? "bg-secondary font-medium text-secondary-foreground" : "hover:bg-muted"}`}
+                aria-pressed={tool === id}
+                className="h-auto min-w-0 flex-col items-start justify-start whitespace-normal rounded-lg px-3 py-2.5 text-left text-sm"
               >
                 {TOOLS[id].label}
                 <span className="hidden text-xs text-muted-foreground lg:block">
                   {TOOLS[id].hint}
                 </span>
-              </button>
+              </Button>
             ))}
           </div>
         </div>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <div>
             <textarea
               value={text}
@@ -269,8 +283,8 @@ function Ferramentas() {
           )}
 
           {out && (
-            <div className="relative rounded-2xl bg-muted/60 p-6 pr-24 leading-relaxed ring-1 ring-border">
-              <div className="absolute right-3 top-3 flex items-center gap-1">
+            <div className="min-w-0 rounded-lg bg-muted/60 p-4 leading-relaxed ring-1 ring-border sm:p-6">
+              <div className="mb-3 flex justify-end gap-1">
                 <button
                   type="button"
                   onClick={() => void copyOutput()}
@@ -306,6 +320,24 @@ function Ferramentas() {
               <Markdown content={out} />
             </div>
           )}
+
+          {(text.trim() || out.trim()) && <div className="min-w-0 space-y-4">
+            {out.trim() && <label className="block text-xs text-muted-foreground">Texto a enviar
+              <select aria-label="Texto a enviar" value={transferSource} onChange={(event) => setTransferSource(event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"><option value="output">Resultado da ferramenta</option><option value="original">Texto original</option></select>
+            </label>}
+            <CreativeDestinationPicker content={out.trim() && transferSource === "output" ? out : text} title={`${TOOLS[tool].label} — ${(text || out).slice(0, 40)}`} source={`Ferramentas · ${TOOLS[tool].label} · ${out.trim() && transferSource === "output" ? "resultado" : "texto original"}`} disabled={busy} />
+          </div>}
+
+          {out && <details className="min-w-0 rounded-lg border border-border p-4">
+            <summary className="cursor-pointer text-sm font-medium">Comparar resultado</summary>
+            <label className="mt-3 block text-xs text-muted-foreground">Comparar com
+              <select aria-label="Comparar resultado com" value={comparison} onChange={(event) => setComparison(event.target.value)} className="mt-1 w-full min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
+                <option value="original">Texto original</option>
+                {versions.map((version) => <option key={version.id} value={version.id}>{new Date(version.createdAt).toLocaleString("pt-BR")} · {TOOLS[version.tool as ToolId]?.label ?? "Versão"}</option>)}
+              </select>
+            </label>
+            <TextComparison before={comparison === "original" ? text : versions.find((version) => version.id === comparison)?.output ?? ""} after={out} />
+          </details>}
 
           <details className="rounded-xl border border-border">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium">
