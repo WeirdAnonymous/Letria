@@ -92,7 +92,7 @@ export function Markdown({ content }: { content: string }) {
 
     const heading = /^(#{1,6})\s+(.*)$/.exec(line);
     if (heading) {
-      const level = heading[1]!.length;
+      const level = (heading[1] ?? "#").length;
       const tag = `h${level}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
       blocks.push(
         createElement(
@@ -176,5 +176,5 @@ export function Markdown({ content }: { content: string }) {
     );
   }
 
-  return <div className="space-y-3 [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base">{blocks}</div>;
+  return <div className="min-w-0 space-y-3 break-words [overflow-wrap:anywhere] [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_pre]:max-w-full">{blocks}</div>;
 }
