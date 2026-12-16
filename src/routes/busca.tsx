@@ -67,5 +67,7 @@ function OpenResult({ hit }: { hit: UniversalHit }) {
   if (hit.area === "estudio") return <Button asChild variant="link" className="px-0"><Link to="/estudio" search={{ ...(hit.workId ? { work: hit.workId } : {}), ...(hit.chapterId ? { chapter: hit.chapterId } : {}), kind: hit.kind }}>Abrir no Estúdio <ArrowRight /></Link></Button>;
   if (hit.area === "biblioteca") return <Button asChild variant="link" className="px-0"><Link to="/biblioteca" search={{ q: hit.title, ...(hit.workId ? { work: hit.workId } : {}) }}>Abrir na Biblioteca <ArrowRight /></Link></Button>;
   if (hit.area === "conversa" || hit.area === "memoria") return <Button asChild variant="link" className="px-0"><Link to="/assistente" search={{ ...(hit.projectId ? { project: hit.projectId } : {}) }}>Abrir projeto da Lia <ArrowRight /></Link></Button>;
-  return <Button asChild variant="link" className="px-0"><Link to="/ferramentas">Abrir Ferramentas <ArrowRight /></Link></Button>;
+  if (hit.area === "atelie") return <Button asChild variant="link" className="px-0"><Link to="/atelie" search={{ ...(hit.draftId ? { draft: hit.draftId } : {}) }}>Abrir experimento <ArrowRight /></Link></Button>;
+  if (hit.area === "write") return <Button asChild variant="link" className="px-0"><Link to="/write" search={{ ...(hit.draftId ? { draft: hit.draftId } : {}) }}>Abrir documento <ArrowRight /></Link></Button>;
+  return <Button asChild variant="link" className="px-0"><Link to="/ferramentas" search={{ ...(hit.draftId ? { draft: hit.draftId } : {}) }}>Abrir Ferramentas <ArrowRight /></Link></Button>;
 }
