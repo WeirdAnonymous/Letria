@@ -60,6 +60,8 @@ export type StudioLibraryItem = {
   /** Obra proprietária; null significa biblioteca geral. */
   workId: string | null;
   url: string;
+  /** Documento textual armazenado localmente no IndexedDB. */
+  documentId?: string;
   createdAt: string;
   updatedAt?: string;
   deletedAt?: string;
@@ -241,6 +243,7 @@ function normalizeLibraryItems(raw: unknown): StudioLibraryItem[] {
       category,
       workId: typeof row["workId"] === "string" && row["workId"].trim() ? row["workId"] : null,
       url: asString(row["url"]),
+      ...(typeof row["documentId"] === "string" ? { documentId: row["documentId"] } : {}),
       createdAt: asString(row["createdAt"], nowIso()),
       ...(typeof row["updatedAt"] === "string" ? { updatedAt: row["updatedAt"] } : {}),
       ...(typeof row["deletedAt"] === "string" ? { deletedAt: row["deletedAt"] } : {}),

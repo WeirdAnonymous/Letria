@@ -1,10 +1,8 @@
-import { MAX_INPUT_CHARS } from "@/lib/local-data";
-
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 export async function extractDocumentText(file: File) {
   if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error("O arquivo ultrapassa o limite de 25 MB.");
+    throw new Error("O arquivo ultrapassa o limite de 100 MB.");
   }
 
   const extension = file.name.split(".").pop()?.toLocaleLowerCase("pt-BR");
@@ -38,11 +36,6 @@ export async function extractDocumentText(file: File) {
         const content = await page.getTextContent();
         const pageText = content.items.map((item) => ("str" in item ? item.str : "")).join(" ");
         pages.push(pageText);
-        if (pages.join("\n").length > MAX_INPUT_CHARS) {
-          throw new Error(
-            `O texto extraído ultrapassa o limite de ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`,
-          );
-        }
       }
     } finally {
       await loadingTask.destroy();
@@ -55,11 +48,6 @@ export async function extractDocumentText(file: File) {
   const cleaned = text.replace(/\r\n?/g, "\n").trim();
   if (!cleaned) {
     throw new Error("Não encontrei texto legível nesse arquivo. PDFs escaneados precisam de OCR.");
-  }
-  if (cleaned.length > MAX_INPUT_CHARS) {
-    throw new Error(
-      `O texto extraído ultrapassa o limite de ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`,
-    );
   }
   return cleaned;
 }
