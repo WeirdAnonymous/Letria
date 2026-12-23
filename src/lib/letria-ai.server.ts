@@ -26,7 +26,13 @@ type ChatInput = {
 type ToolInput = { tool: ToolId; text: string; instructions: string };
 export type LetriaInput = ChatInput | ToolInput;
 
-export type StreamUsage = { inputChars: number; outputChars: number; finished: boolean };
+export type StreamUsage = {
+  inputChars: number;
+  outputChars: number;
+  finished: boolean;
+  firstTokenMs: number | null;
+  totalMs: number;
+};
 
 /** Classifica a resposta de erro do provedor em um código que o autor entende. */
 export function providerError(status: number, responseText: string): LetriaAiError {
@@ -86,6 +92,7 @@ export async function streamLetria(
   onDone?: (usage: StreamUsage) => void,
   contentMode: "juvenile" | "adult" = "adult",
 ): Promise<ReadableStream<Uint8Array>> {
+  const startedAt = Date.now();
   const provider = getProviderConfig();
   if (!provider.apiKey) throw new LetriaAiError("AI_NOT_CONFIGURED");
   const cfg = limits();
@@ -110,11 +117,18 @@ export async function streamLetria(
   ]);
 
   let outputChars = 0;
+  let firstTokenMs: number | null = null;
   let reported = false;
   const report = (finished: boolean) => {
     if (reported) return;
     reported = true;
-    onDone?.({ inputChars, outputChars, finished });
+    onDone?.({
+      inputChars,
+      outputChars,
+      finished,
+      firstTokenMs,
+      totalMs: Date.now() - startedAt,
+    });
   };
 
   let response: Response;
@@ -134,6 +148,7 @@ export async function streamLetria(
   return new ReadableStream<Uint8Array>({
     async start(controller) {
       const emit = (text: string) => {
+        if (firstTokenMs === null) firstTokenMs = Date.now() - startedAt;
         outputChars += text.length;
         controller.enqueue(encoder.encode(text));
       };
