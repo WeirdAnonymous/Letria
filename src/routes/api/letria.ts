@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
-import { MAX_INPUT_CHARS } from "@/lib/local-data";
+import { MAX_INPUT_CHARS, MAX_TOOL_INPUT_CHARS } from "@/lib/local-data";
 import { MODES, TOOLS } from "@/lib/letria-prompts";
 import { LetriaAiError, streamLetria } from "@/lib/letria-ai.server";
 import {
@@ -20,8 +20,8 @@ import {
   type LetriaErrorCode,
 } from "@/lib/ai";
 
-const MAX_BODY_BYTES = 5_000_000;
-const MAX_TOTAL_CHARS = 800_000;
+const MAX_BODY_BYTES = 8_000_000;
+const MAX_TOTAL_CHARS = 1_200_000;
 
 const modeIds = Object.keys(MODES) as [keyof typeof MODES, ...(keyof typeof MODES)[]];
 const toolIds = Object.keys(TOOLS) as [keyof typeof TOOLS, ...(keyof typeof TOOLS)[]];
@@ -54,7 +54,7 @@ export const requestSchema = z.union([
   }),
   z.object({
     tool: z.enum(toolIds),
-    text: z.string().min(1).max(MAX_INPUT_CHARS),
+    text: z.string().min(1).max(MAX_TOOL_INPUT_CHARS),
     instructions: z.string().max(50000),
   }),
 ]);
