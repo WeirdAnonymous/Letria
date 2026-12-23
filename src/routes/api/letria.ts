@@ -173,9 +173,17 @@ export const Route = createFileRoute("/api/letria")({
               ...(data.tone ? { tone: data.tone } : {}),
             } : data,
             request.signal,
-            ({ outputChars }) => {
+            ({ outputChars, firstTokenMs, totalMs, inputChars: promptChars, finished }) => {
               release();
               void recordOutput(visitor, outputChars);
+              console.info("letria ai timing", {
+              model: process.env["LETRIA_AI_MODEL"] || "gpt-4o-mini",
+              promptChars,
+              outputChars,
+              firstTokenMs,
+              totalMs,
+              finished,
+            });
             },
             contentMode,
           );
