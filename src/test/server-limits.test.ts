@@ -7,6 +7,8 @@ import { STREAM_ERROR_MARKER } from "@/lib/ai/lia-errors";
 
 afterEach(() => {
   delete process.env["LETRIA_TRUSTED_IP_HEADER"];
+  delete process.env["LETRIA_AI_NEMOTRON_THINKING"];
+  delete process.env["LETRIA_AI_NEMOTRON_REASONING_BUDGET"];
 });
 
 describe("limites de uso", () => {
@@ -48,6 +50,41 @@ describe("parâmetros do modelo", () => {
     const body = buildRequestBody("gpt-5", [], { creativity: 50, maxOutputTokens: 4000 });
     expect(body).toMatchObject({ max_completion_tokens: 4000 });
     expect(body).not.toHaveProperty("temperature");
+  });
+  it("mantém o raciocínio do Nemotron, mas limita o orçamento para acelerar", () => {
+    const body = buildRequestBody(
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      [],
+      { creativity: 50, maxOutputTokens: 8000 },
+    );
+    expect(body).toMatchObject({
+      model: "nvidia/nemotron-3-ultra-550b-a55b:free",
+      max_tokens: 8000,
+      provider: {
+        options: {
+          nvidia: {
+            reasoning_budget: 2048,
+            chat_template_kwargs: { enable_thinking: true },
+          },
+        },
+      },
+    });
+  });
+  it("permite desligar o raciocínio do Nemotron por configuração", () => {
+    process.env["LETRIA_AI_NEMOTRON_THINKING"] = "false";
+    const body = buildRequestBody(
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      [],
+      { creativity: 50, maxOutputTokens: 8000 },
+    );
+    expect(body).toMatchObject({
+      provider: {
+        options: {
+          nvidia: { chat_template_kwargs: { enable_thinking: false } },
+        },
+      },
+    });
+    expect(JSON.stringify(body)).not.toContain("reasoning_budget");
   });
 });
 

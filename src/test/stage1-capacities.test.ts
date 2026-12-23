@@ -8,10 +8,10 @@ import { MAX_INPUT_CHARS } from "@/lib/local-data";
 import { estimateCreditCost, normalizePlanId, PLANS } from "@/lib/plans";
 
 describe("etapa 1: capacidades ampliadas, planos e estimativa de créditos", () => {
-  it("elevou os orçamentos base de contexto e memória", () => {
-    expect(CHAT_HISTORY_MAX_MESSAGES).toBeGreaterThanOrEqual(240);
-    expect(CHAT_HISTORY_CHAR_BUDGET).toBeGreaterThanOrEqual(640_000);
-    expect(MEMORY_CHAR_BUDGET).toBeGreaterThanOrEqual(480_000);
+  it("mantém mensagens grandes, mas reduz o contexto automático enviado a cada turno", () => {
+    expect(CHAT_HISTORY_MAX_MESSAGES).toBeGreaterThanOrEqual(120);
+    expect(CHAT_HISTORY_CHAR_BUDGET).toBe(120_000);
+    expect(MEMORY_CHAR_BUDGET).toBe(80_000);
     expect(MAX_INPUT_CHARS).toBe(500_000);
   });
 
