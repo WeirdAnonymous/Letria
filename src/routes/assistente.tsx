@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/sheet";
 import { LiaAvatar } from "@/components/site-chrome";
 import { extractDocumentText } from "@/lib/document-extract";
+import { buildLibraryDocumentContext, saveLibraryDocument } from "@/lib/document-store";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 import { fitHistory } from "@/lib/ai/lia-context";
 import { buildLibraryContext } from "@/lib/studio-data";
@@ -509,8 +510,16 @@ function Assistente() {
       const libraryContext = linkedWork
         ? buildLibraryContext(studioSnapshot.libraryItems, linkedWork.id)
         : "";
-      const contextualMemory = libraryContext
-        ? { ...project.memory, world: [project.memory.world, libraryContext].filter(Boolean).join("\n\n") }
+      const documentContext = await buildLibraryDocumentContext(
+        studioSnapshot.libraryItems,
+        linkedWork?.id ?? "",
+        trimmed,
+      );
+      const contextualMemory = libraryContext || documentContext
+        ? {
+            ...project.memory,
+            world: [documentContext, project.memory.world, libraryContext].filter(Boolean).join("\n\n"),
+          }
         : project.memory;
       const streamMeta = await streamLetria(
         {
@@ -953,17 +962,49 @@ function Assistente() {
     setNotice(`Lendo ${file.name}…`);
     try {
       const text = await extractDocumentText(file);
-      const next = [input.trim(), `Trecho do arquivo “${file.name}”:\n\n${text}`]
-        .filter(Boolean)
-        .join("\n\n");
+      const project = projects.find((item) => item.id === activeId);
+      if (!project) throw new Error("Abra uma conversa antes de anexar um documento.");
+
+      const studio = readStudio();
+      const linkedWork = studio.works.find((work) => work.linkedProjectId === project.id);
+      const documentId = createId();
+      const saved = await saveLibraryDocument({
+        id: documentId,
+        title: file.name,
+        text,
+        updatedAt: new Date().toISOString(),
+      });
+      if (!saved) {
+        throw new Error(
+          "Não consegui armazenar o documento neste aparelho. Verifique o espaço disponível.",
+        );
+      }
+
+      const now = new Date().toISOString();
+      const libraryItem = {
+        id: createId(),
+        title: file.name,
+        description:
+          "Documento anexado para consulta da Lia. O texto integral fica armazenado neste aparelho.",
+        category: "Pesquisa" as const,
+        workId: linkedWork?.id ?? null,
+        url: "",
+        documentId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      writeStudio({ ...studio, libraryItems: [libraryItem, ...studio.libraryItems] });
+
+      const note = `O documento “${file.name}” foi adicionado à Biblioteca e está disponível para consulta. Use os trechos relevantes como referência para o que vou pedir.`;
+      const next = [input.trim(), note].filter(Boolean).join("\n\n");
       if (next.length > MAX_INPUT_CHARS) {
         setNotice(
-          `O arquivo mais o texto atual ultrapassam ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`,
+          `Documento salvo na Biblioteca, mas o campo de mensagem já atingiu o limite de ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`,
         );
         return;
       }
       setInput(next);
-      setNotice(`${file.name} foi convertido em texto. Revise antes de enviar.`);
+      setNotice(`${file.name} foi salvo na Biblioteca. A Lia poderá consultar trechos relevantes quando você enviar sua pergunta.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Não consegui ler este arquivo.");
     }

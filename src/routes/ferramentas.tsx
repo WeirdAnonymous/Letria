@@ -11,7 +11,7 @@ import {
   createId,
   hydrateLocalData,
   makeSavedDraft,
-  MAX_INPUT_CHARS,
+  MAX_TOOL_INPUT_CHARS,
   readDrafts,
   readToolVersions,
   readToolWorkspace,
@@ -101,8 +101,8 @@ function Ferramentas() {
 
   async function run() {
     if (!text.trim() || busy) return;
-    if (text.length > MAX_INPUT_CHARS) {
-      setNotice(`O limite por texto é ${MAX_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`);
+    if (text.length > MAX_TOOL_INPUT_CHARS) {
+      setNotice(`O limite por texto é ${MAX_TOOL_INPUT_CHARS.toLocaleString("pt-BR")} caracteres.`);
       return;
     }
     setOut("");
@@ -229,7 +229,7 @@ function Ferramentas() {
             <textarea
               value={text}
               onChange={(event) => setText(event.target.value)}
-              maxLength={MAX_INPUT_CHARS}
+              maxLength={MAX_TOOL_INPUT_CHARS}
               rows={9}
               aria-label="Seu texto"
               placeholder={
@@ -240,7 +240,7 @@ function Ferramentas() {
               className="w-full rounded-2xl border border-border bg-card p-4 leading-relaxed outline-hidden focus:ring-2 focus:ring-ring"
             />
             <div className="mt-1 text-right text-xs text-muted-foreground">
-              {text.length.toLocaleString("pt-BR")} / {MAX_INPUT_CHARS.toLocaleString("pt-BR")}{" "}
+              {text.length.toLocaleString("pt-BR")} / {MAX_TOOL_INPUT_CHARS.toLocaleString("pt-BR")}{" "}
               caracteres
             </div>
           </div>

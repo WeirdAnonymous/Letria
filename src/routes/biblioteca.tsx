@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BookMarked, ExternalLink, FileText, Image, Lightbulb, Plus, Search, Trash2 } from "lucide-react";
 import { createId, hydrateLocalData, readStudio, writeStudio } from "@/lib/local-data";
 import type { StudioLibrary, StudioLibraryItem } from "@/lib/studio-data";
+import { deleteLibraryDocument } from "@/lib/document-store";
 
 const categories: StudioLibraryItem["category"][] = ["Ideia", "Referência", "Personagem", "Pesquisa"];
 export const Route = createFileRoute("/biblioteca")({ component: Biblioteca, validateSearch: (s: Record<string, unknown>): { q?: string; work?: string } => ({ ...(typeof s["q"] === "string" ? { q: s["q"] } : {}), ...(typeof s["work"] === "string" ? { work: s["work"] } : {}) }), head: () => ({ meta: [{ property: "og:title", content: "Biblioteca — Letria" }, { property: "og:description", content: "Organize ideias, referências e materiais das suas obras." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }, { title: "Biblioteca — Letria" }, { name: "description", content: "Organize ideias, referências e materiais das suas obras." }] }) });
@@ -59,6 +60,7 @@ function Biblioteca() {
     if (!library || !window.confirm(`Remover “${item.title}” da Biblioteca?`)) return;
     const deletedAt = new Date().toISOString();
     persist({ ...library, libraryItems: library.libraryItems.map((entry) => entry.id === item.id ? { ...entry, deletedAt, updatedAt: deletedAt } : entry) });
+    if (item.documentId) void deleteLibraryDocument(item.documentId);
   }
 
   const Icon = (kind: StudioLibraryItem["category"]) => kind === "Ideia" ? Lightbulb : kind === "Personagem" ? BookMarked : kind === "Pesquisa" ? FileText : Image;
