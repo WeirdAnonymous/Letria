@@ -21,25 +21,55 @@ function blocks(text: string) {
  * Quando um campo é grande demais, mantém primeiro os blocos (ex.: fichas de personagens)
  * citados no pedido atual e só depois os demais, até caber no orçamento.
  */
+const STOP_WORDS = new Set([
+  "a", "as", "o", "os", "um", "uma", "uns", "umas", "de", "do", "da", "dos", "das",
+  "em", "no", "na", "nos", "nas", "por", "para", "com", "sem", "sobre", "entre",
+  "que", "qual", "quais", "como", "quando", "onde", "porque", "mas", "mais", "menos",
+  "e", "ou", "se", "eu", "tu", "voce", "voces", "ele", "ela", "eles", "elas",
+  "meu", "minha", "meus", "minhas", "seu", "sua", "seus", "suas", "isso", "essa",
+  "esse", "aquela", "aquele", "aqui", "ali", "agora", "muito", "muita", "tambem",
+  "ser", "estar", "ter", "foi", "era", "sao", "tem", "tinha", "vai", "vou",
+]);
+
+function searchTerms(text: string): string[] {
+  return [...new Set(
+    text
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("pt-BR")
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((term) => term.length >= 3 && !STOP_WORDS.has(term)),
+  )].slice(0, 100);
+}
+
+/**
+ * Quando a memória ultrapassa o orçamento, prioriza blocos que compartilham termos
+ * específicos com o pedido atual. Mantém a ordem original no texto final.
+ */
 export function selectRelevant(text: string, focus: string, budget: number): string {
   if (text.length <= budget) return text;
-  const lowerFocus = focus.toLowerCase();
+  const terms = searchTerms(focus);
   const scored = blocks(text).map((block, index) => {
-    const name = (block.split(/[\n:—-]/)[0] ?? "").replace(/[#*]/g, "").trim().toLowerCase();
-    const mentioned = name.length >= 2 && lowerFocus.includes(name);
-    return { block, index, score: mentioned ? 1 : 0 };
+    const normalized = block
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("pt-BR");
+    const heading = (block.split(/[\n:—-]/)[0] ?? "").replace(/[#*]/g, "").trim().toLowerCase();
+    const headingMatch = terms.some((term) => heading.includes(term));
+    const matches = terms.reduce((total, term) => total + (normalized.includes(term) ? 1 : 0), 0);
+    return { block, index, score: matches + (headingMatch ? 5 : 0) };
   });
   const ordered = [...scored].sort((a, b) => b.score - a.score || a.index - b.index);
   const chosen: typeof scored = [];
   let used = 0;
   for (const item of ordered) {
-    if (used + item.block.length > budget) continue;
+    if (used + item.block.length + 2 > budget) continue;
     chosen.push(item);
     used += item.block.length + 2;
   }
   return chosen
     .sort((a, b) => a.index - b.index)
-    .map((c) => c.block)
+    .map((item) => item.block)
     .join("\n\n");
 }
 

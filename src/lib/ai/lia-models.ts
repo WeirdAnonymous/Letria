@@ -16,10 +16,9 @@ function envInt(name: string, fallback: number, min: number, max: number) {
 
 export function limits() {
   return {
-    /** Tokens de saída máximos numa conversa. */
-    chatOutputTokens: envInt("LETRIA_AI_MAX_OUTPUT_TOKENS", 160000, 256, 640000),
-    /** Ferramentas reescrevem textos inteiros, então podem gerar mais. */
-    toolOutputTokens: envInt("LETRIA_AI_MAX_TOOL_OUTPUT_TOKENS", 640000, 256, 720000),
+    /** Limites altos o bastante para textos longos, sem pedir saídas absurdas ao provedor. */
+    chatOutputTokens: envInt("LETRIA_AI_MAX_OUTPUT_TOKENS", 16384, 256, 65536),
+    toolOutputTokens: envInt("LETRIA_AI_MAX_TOOL_OUTPUT_TOKENS", 24576, 256, 65536),
     /** Tempo total máximo de uma resposta, incluindo o streaming. */
     requestTimeoutMs: envInt("LETRIA_AI_TIMEOUT_MS", 6000_000, 10_000, 12000_000),
     /** Respostas simultâneas por pessoa/endereço (por instância do servidor). */
@@ -41,9 +40,29 @@ export function buildRequestBody(
     ? Math.max(0, Math.min(100, options.creativity))
     : 60;
   const base = { model, stream: true, messages };
-  if (isReasoningModel(model)) return { ...base, max_completion_tokens: options.maxOutputTokens };
+  const isNemotronUltra = /(^|\/)nvidia\/nemotron-3-ultra-550b-a55b(?::free)?$/i.test(model);
+  const nemotronThinking = process.env["LETRIA_AI_NEMOTRON_THINKING"] !== "false";
+  const reasoningBudget = envInt("LETRIA_AI_NEMOTRON_REASONING_BUDGET", 2048, 128, 32768);
+  // Mantém o raciocínio do Nemotron, mas limita o orçamento para evitar que ele
+  // passe vários minutos pensando antes de começar a resposta visível.
+  const providerOptions = isNemotronUltra
+    ? {
+        provider: {
+          options: {
+            nvidia: {
+              ...(nemotronThinking ? { reasoning_budget: reasoningBudget } : {}),
+              chat_template_kwargs: { enable_thinking: nemotronThinking },
+            },
+          },
+        },
+      }
+    : {};
+  if (isReasoningModel(model)) {
+    return { ...base, ...providerOptions, max_completion_tokens: options.maxOutputTokens };
+  }
   return {
     ...base,
+    ...providerOptions,
     temperature: 0.2 + (creativity / 100) * 0.8,
     max_tokens: options.maxOutputTokens,
   };
