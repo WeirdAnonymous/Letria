@@ -24,6 +24,14 @@ describe("Biblioteca integrada ao Estúdio", () => {
     expect(normalized.libraryItems).toEqual([]);
   });
 
+  it("preserva a referência ao texto integral de documentos locais", () => {
+    const normalized = normalizeStudioLibrary({
+      works: [{ id: "work-1", title: "Obra", chapters: [] }],
+      libraryItems: [{ ...item(), documentId: "document-1" }],
+    });
+    expect(normalized.libraryItems[0]?.documentId).toBe("document-1");
+  });
+
   it("mantém os materiais ao mesclar bibliotecas", () => {
     const base = createEmptyLibrary();
     const workId = base.activeWorkId;

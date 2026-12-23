@@ -12,7 +12,7 @@ describe("etapa 1: capacidades ampliadas, planos e estimativa de créditos", () 
     expect(CHAT_HISTORY_MAX_MESSAGES).toBeGreaterThanOrEqual(240);
     expect(CHAT_HISTORY_CHAR_BUDGET).toBeGreaterThanOrEqual(640_000);
     expect(MEMORY_CHAR_BUDGET).toBeGreaterThanOrEqual(480_000);
-    expect(MAX_INPUT_CHARS).toBeGreaterThanOrEqual(400_000);
+    expect(MAX_INPUT_CHARS).toBe(500_000);
   });
 
   it("configura os planos Livre, Essencial, Criador e Studio com compatibilidade legada", () => {
