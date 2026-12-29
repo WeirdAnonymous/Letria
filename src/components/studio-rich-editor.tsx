@@ -60,6 +60,23 @@ function escapeHtml(value: string) {
 export function StudioRichEditor({ chapterId, html, plainText, onChange }: Props) {
   const editor = useRef<HTMLDivElement>(null);
   const initializedFor = useRef("");
+  const savedRange = useRef<Range | null>(null);
+
+  function rememberSelection() {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !editor.current) return;
+    const range = selection.getRangeAt(0);
+    if (editor.current.contains(range.commonAncestorContainer)) savedRange.current = range.cloneRange();
+  }
+
+  function restoreSelection() {
+    if (!savedRange.current || !editor.current) return;
+    editor.current.focus();
+    const selection = window.getSelection();
+    if (!selection) return;
+    selection.removeAllRanges();
+    selection.addRange(savedRange.current);
+  }
   useEffect(() => {
     if (!editor.current || initializedFor.current === chapterId) return;
     editor.current.innerHTML = sanitizeStudioHtml(html || (plainText ? `<p>${escapeHtml(plainText)}</p>` : ""));
@@ -82,13 +99,13 @@ export function StudioRichEditor({ chapterId, html, plainText, onChange }: Props
 
   return <div className="studio-rich-editor overflow-hidden rounded-xl border border-border bg-background">
     <div className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/50 p-2">
-      <select aria-label="Estilo do parágrafo" defaultValue="P" onChange={(event) => block(event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-sm">
+      <select aria-label="Estilo do parágrafo" defaultValue="P" onMouseDown={rememberSelection} onFocus={rememberSelection} onChange={(event) => block(event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-sm">
         <option value="P">Texto normal</option><option value="H1">Título</option><option value="H2">Subtítulo</option><option value="H3">Título menor</option><option value="BLOCKQUOTE">Citação</option>
       </select>
-      <select aria-label="Fonte" defaultValue="Georgia" onChange={(event) => command("fontName", event.target.value)} className="h-9 max-w-36 rounded-lg border border-border bg-card px-2 text-sm">
+      <select aria-label="Fonte" defaultValue="Georgia" onMouseDown={rememberSelection} onFocus={rememberSelection} onChange={(event) => command("fontName", event.target.value)} className="h-9 max-w-36 rounded-lg border border-border bg-card px-2 text-sm">
         <option value="Georgia">Georgia</option><option value="Times New Roman">Times New Roman</option><option value="Arial">Arial</option><option value="Verdana">Verdana</option>
       </select>
-      <select aria-label="Tamanho da fonte" defaultValue="3" onChange={(event) => command("fontSize", event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-sm">
+      <select aria-label="Tamanho da fonte" defaultValue="3" onMouseDown={rememberSelection} onFocus={rememberSelection} onChange={(event) => command("fontSize", event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-sm">
         <option value="2">Pequeno</option><option value="3">Normal</option><option value="4">Grande</option><option value="5">Maior</option><option value="6">Muito grande</option>
       </select>
       <span className="mx-1 h-6 w-px bg-border" />
