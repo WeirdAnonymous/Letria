@@ -52,14 +52,17 @@ import { BookPreview } from "@/components/book-preview";
 import { Button } from "@/components/ui/button";
 import { moveChapter } from "@/lib/creative-transfer";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { CreativeDesk } from "@/components/creative-desk";
+import { FerramentasWorkspace } from "@/routes/ferramentas";
 
 type Tab = "manuscript" | "scenes" | "characters" | "world" | "timeline" | "map" | "editorial";
 
 export const Route = createFileRoute("/estudio")({
-  validateSearch: (s: Record<string, unknown>): { work?: string; chapter?: string; kind?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { work?: string; chapter?: string; kind?: string; section?: string } => ({
     ...(typeof s["work"] === "string" ? { work: s["work"] } : {}),
     ...(typeof s["chapter"] === "string" ? { chapter: s["chapter"] } : {}),
     ...(typeof s["kind"] === "string" ? { kind: s["kind"] } : {}),
+    ...(typeof s["section"] === "string" ? { section: s["section"] } : {}),
   }),
   head: () => ({
     meta: [
@@ -479,6 +482,10 @@ function Studio() {
       </main>
     );
   }
+
+  if (target.section === "write") return <CreativeDesk mode="write" />;
+  if (target.section === "atelier") return <CreativeDesk mode="atelier" />;
+  if (target.section === "tools") return <FerramentasWorkspace />;
 
   return (
     <main className={`studio-workspace mx-auto min-h-[calc(100vh-4rem)] w-full min-w-0 px-4 py-8 pb-28 transition-all ${readingMode ? "max-w-3xl" : "max-w-6xl"}`}>
