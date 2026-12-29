@@ -95,10 +95,13 @@ describe("Biblioteca integrada ao Estúdio", () => {
   it("reconhece nomes acentuados e termos completos sem confundir pedaços de palavras", () => {
     const library = createEmptyLibrary();
     const work = library.works[0]!;
-    work.characters = [
+    work.characters = Array.from({ length: 36 }, (_, index) => ({
+      id: `filler-${index}`, name: `Personagem ${index}`, age: "", role: "", appearance: "", personality: "", description: "", relationships: "", secrets: "",
+    }));
+    work.characters.push(
       { id: "c1", name: "João", age: "", role: "", appearance: "", personality: "", description: "", relationships: "", secrets: "" },
       { id: "c2", name: "Ana Clara", age: "", role: "", appearance: "", personality: "", description: "Acompanha a investigação", relationships: "", secrets: "" },
-    ];
+    );
     const context = buildStudioContextForChat(work, "O que João e Ana Clara fazem?");
     expect(context).toContain("João");
     expect(context).toContain("Ana Clara");
