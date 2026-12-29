@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import {
   BookOpen, Menu, Moon, PenLine, Sparkles, Sun, X,
   Library, Search, Palette, FilePenLine, House, Wrench, Gem,
-  PanelLeftClose, PanelLeftOpen,
+  PanelLeftClose, PanelLeftOpen, ArrowLeft,
 } from "lucide-react";
 import liaAvatar from "@/assets/lia-avatar.jpg";
 import { Button } from "@/components/ui/button";
@@ -80,22 +80,31 @@ export function SiteHeader() {
   }, [navigate]);
 
   const links = (mobile = false) => pathname.startsWith("/estudio") ? (
-    <div className="nav-group">
-      <p className="nav-group-label">ESTÚDIO</p>
-      <Link to="/inicio" className="nav-link"><House className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8}/><span>Voltar ao início</span></Link>
-      {[
-        { section: "manuscript", label: "Visão geral", icon: BookOpen },
-        { section: "write", label: "Write", icon: FilePenLine },
-        { section: "atelier", label: "Ateliê", icon: Palette },
-        { section: "tools", label: "Ferramentas", icon: Wrench },
-      ].map(({ section, label, icon: Icon }) => (
-        <Link key={section} to="/estudio" search={section === "manuscript" ? {} : { section }} title={collapsed && !mobile ? label : undefined}
-          className={`nav-link ${studioSection === section ? "nav-link-active" : ""} ${collapsed && !mobile ? "nav-link-collapsed" : ""}`}>
-          <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8}/><span className={collapsed && !mobile ? "xl:hidden" : ""}>{label}</span>
-          {studioSection === section && <span className="nav-active-indicator"/>}
-        </Link>
-      ))}
-      <Link to="/assistente" className="nav-link"><Sparkles className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8}/><span>Conversar com a Lia</span></Link>
+    <div className={`studio-nav ${mobile ? "studio-nav-mobile" : ""}`}>
+      <div className="studio-nav-main">
+        <p className="nav-group-label">SUA OBRA</p>
+        {[
+          { section: "manuscript", label: "Manuscrito", icon: BookOpen, description: "Capítulos e estrutura" },
+          { section: "write", label: "Write", icon: FilePenLine, description: "Escrita livre" },
+          { section: "atelier", label: "Ateliê", icon: Palette, description: "Exploração criativa" },
+          { section: "tools", label: "Ferramentas", icon: Wrench, description: "Revisão e recursos" },
+        ].map(({ section, label, icon: Icon, description }) => (
+          <Link key={section} to="/estudio" search={section === "manuscript" ? {} : { section }}
+            title={collapsed && !mobile ? label : undefined}
+            className={`nav-link studio-mode-link ${studioSection === section ? "nav-link-active" : ""} ${collapsed && !mobile ? "nav-link-collapsed" : ""}`}>
+            <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8}/>
+            <span className={`min-w-0 flex-1 ${collapsed && !mobile ? "xl:hidden" : ""}`}>
+              <span className="block">{label}</span>
+              {!collapsed && <span className="studio-mode-description">{description}</span>}
+            </span>
+            {studioSection === section && <span className="nav-active-indicator"/>}
+          </Link>
+        ))}
+      </div>
+      <div className="studio-nav-escape">
+        <Link to="/inicio" className="studio-exit-link"><ArrowLeft className="h-4 w-4 shrink-0"/><span>Sair do Estúdio</span></Link>
+        <Link to="/assistente" className="studio-lia-link"><Sparkles className="h-[18px] w-[18px] shrink-0"/><span>Conversar com a Lia</span></Link>
+      </div>
     </div>
   ) : groups.map((group) => (
     <div key={group.id} className="nav-group">
