@@ -10,6 +10,10 @@ export const MEMORY_KEYS: (keyof ProjectMemory)[] = [
   "characters",
   "continuity",
   "summary",
+  "timeline",
+  "canon",
+  "narrative",
+  "outline",
 ];
 
 const LABELS: Record<keyof ProjectMemory, string> = {
@@ -19,6 +23,10 @@ const LABELS: Record<keyof ProjectMemory, string> = {
   characters: "Personagens",
   continuity: "Continuidade",
   summary: "Resumo da história até agora",
+  timeline: "Linha do tempo",
+  canon: "Cânone e status das informações",
+  narrative: "Estado atual da narrativa",
+  outline: "Planejamento da obra",
 };
 
 export function formatMemory(memory: ProjectMemory) {

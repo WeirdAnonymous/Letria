@@ -33,9 +33,13 @@ export function fitHistory<T extends ContextMessage>(
   return { messages: kept, dropped: messages.length - kept.length };
 }
 
-export type Intent = "conversar" | "cena" | "revisar" | "planejar" | "alterar_projeto";
+export type Intent = "conversar" | "cena" | "revisar" | "planejar" | "alterar_projeto" | "criar_obra";
 
 const INTENT_PATTERNS: [Intent, RegExp][] = [
+  [
+    "criar_obra",
+    /\b(crie|cria|criar|escreva|escreve|escrever|desenvolva|desenvolver|invente|inventa|inventar|faz|faca|produza|produzir|construa|construir)\b.{0,100}\b(livro|romance|novela|historia|obra|saga|conto)\b|\b(livro|romance|novela|historia|obra|saga|conto)\b.{0,100}\b(do zero|inteiro|completo|por conta propria|sozinha|sozinho)\b/,
+  ],
   [
     "alterar_projeto",
     /\b(muda|mude|altere|alterar|atualiz\w*|corrig\w* a memoria|anote|registre|guarde|lembre(-se)? que|agora (ela|ele) (tem|e)|na verdade (ela|ele))\b/,
@@ -74,4 +78,6 @@ export const INTENT_GUIDANCE: Record<Intent, string> = {
     "O autor parece querer planejamento: organize em tópicos claros (capítulos, conflitos, cronologia) e indique pontos em aberto. Se já houver um planejamento no histórico, continue ou ajuste a partir dele em vez de recomeçar do zero.",
   alterar_projeto:
     'O autor parece querer mudar uma informação do projeto: confirme exatamente o que muda e lembre que ele pode usar "Atualizar com a conversa" na memória para registrar.',
+  criar_obra:
+    "O autor está delegando a criação de uma obra. Atue como escritora, não apenas como planejadora: tome decisões criativas coerentes quando faltarem detalhes, desenvolva a obra de verdade e avance para a escrita. Se o escopo for grande demais para uma resposta, organize a execução em etapas e comece pela primeira entrega concreta, mantendo um plano consistente na memória. Faça perguntas somente se faltar uma informação indispensável ou houver uma restrição que impeça uma escolha responsável.",
 };
