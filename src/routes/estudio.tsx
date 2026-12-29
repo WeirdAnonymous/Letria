@@ -851,7 +851,7 @@ function Studio() {
               className="mb-4 w-full border-b border-border bg-transparent pb-3 text-2xl font-semibold outline-none"
             />}
             {readingMode && <h2 className="mb-8 text-center font-serif text-3xl font-semibold">{activeChapter?.title || "Sem título"}</h2>}
-            {readingMode ? <article className="studio-reading-content font-serif text-lg leading-[2.05]" dangerouslySetInnerHTML={{ __html: activeChapter?.contentHtml ? sanitizeStudioHtml(activeChapter.contentHtml) : (activeChapter?.content ? activeChapter.content.split(/\\n\\s*\\n/).map((paragraph) => `<p>${paragraph.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\\n/g, "<br>")}</p>`).join("") : "<p>Este capítulo ainda não tem conteúdo.</p>") }} /> : <StudioRichEditor
+            {readingMode ? <article className="studio-reading-content font-serif text-lg leading-[2.05]" dangerouslySetInnerHTML={{ __html: activeChapter?.contentHtml ? sanitizeStudioHtml(activeChapter.contentHtml) : (activeChapter?.content ? activeChapter.content.split(/\n\s*\n/).map((paragraph) => `<p>${paragraph.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`).join("") : "<p>Este capítulo ainda não tem conteúdo.</p>") }} /> : <StudioRichEditor
               key={activeChapter?.id ?? "empty-chapter"}
               chapterId={activeChapter?.id ?? "empty-chapter"}
               html={activeChapter?.contentHtml ?? ""}
