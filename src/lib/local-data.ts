@@ -35,6 +35,14 @@ export type ProjectMemory = {
   continuity: string;
   /** Resumo progressivo do que já aconteceu na conversa (camada de memória de longo prazo). */
   summary: string;
+  /** Eventos ordenados por data/idade/fase, sem misturar sequência narrativa. */
+  timeline: string;
+  /** Fatos confirmados, propostas, hipóteses e informações descartadas. */
+  canon: string;
+  /** Estado narrativo: capítulo atual, ponto exato de parada e pendências imediatas. */
+  narrative: string;
+  /** Plano de desenvolvimento da obra: arcos, capítulos e decisões ainda abertas. */
+  outline: string;
 };
 
 export type TextVersion = {
@@ -128,6 +136,10 @@ export const EMPTY_MEMORY: ProjectMemory = {
   characters: "",
   continuity: "",
   summary: "",
+  timeline: "",
+  canon: "",
+  narrative: "",
+  outline: "",
 };
 
 const MEMORY_FIELDS = [
@@ -137,6 +149,10 @@ const MEMORY_FIELDS = [
   "characters",
   "continuity",
   "summary",
+  "timeline",
+  "canon",
+  "narrative",
+  "outline",
 ] as const;
 
 function makeId(): string {
@@ -236,6 +252,10 @@ function normalizeMemory(value: unknown): ProjectMemory {
     characters: isString(value["characters"]) ? value["characters"] : "",
     continuity: isString(value["continuity"]) ? value["continuity"] : "",
     summary: isString(value["summary"]) ? value["summary"] : "",
+    timeline: isString(value["timeline"]) ? value["timeline"] : "",
+    canon: isString(value["canon"]) ? value["canon"] : "",
+    narrative: isString(value["narrative"]) ? value["narrative"] : "",
+    outline: isString(value["outline"]) ? value["outline"] : "",
   };
 }
 

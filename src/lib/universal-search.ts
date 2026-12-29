@@ -40,6 +40,10 @@ const MEMORY_LABEL: Record<string, string> = {
   characters: "Personagens",
   continuity: "Continuidade",
   summary: "Resumo da história",
+  timeline: "Linha do tempo",
+  canon: "Cânone",
+  narrative: "Estado da narrativa",
+  outline: "Planejamento da obra",
 };
 
 /** Remove acentos e caixa para que "Joao" encontre "João". */
