@@ -53,7 +53,7 @@ import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 import { BookPreview } from "@/components/book-preview";
 import { Button } from "@/components/ui/button";
 import { moveChapter } from "@/lib/creative-transfer";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp } from "lucide-react";
 import { CreativeDesk } from "@/components/creative-desk";
 import { FerramentasWorkspace } from "@/routes/ferramentas";
 
