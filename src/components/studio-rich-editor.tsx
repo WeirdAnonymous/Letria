@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, List, ListOrdered, Undo2, Redo2 } from "lucide-react";
 
 type Props = {
@@ -9,7 +9,7 @@ type Props = {
 };
 
 const allowedTags = new Set(["P", "BR", "STRONG", "B", "EM", "I", "U", "H1", "H2", "H3", "UL", "OL", "LI", "BLOCKQUOTE", "SPAN", "DIV"]);
-function cleanHtml(input: string) {
+export function sanitizeStudioHtml(input: string) {
   if (typeof DOMParser === "undefined") return input;
   const doc = new DOMParser().parseFromString(input, "text/html");
   const clean = (node: Node) => {
@@ -51,7 +51,7 @@ export function StudioRichEditor({ chapterId, html, plainText, onChange }: Props
   const initializedFor = useRef("");
   useEffect(() => {
     if (!editor.current || initializedFor.current === chapterId) return;
-    editor.current.innerHTML = cleanHtml(html || (plainText ? `<p>${escapeHtml(plainText)}</p>` : ""));
+    editor.current.innerHTML = sanitizeStudioHtml(html || (plainText ? `<p>${escapeHtml(plainText)}</p>` : ""));
     initializedFor.current = chapterId;
   }, [chapterId, html, plainText]);
 
@@ -59,12 +59,12 @@ export function StudioRichEditor({ chapterId, html, plainText, onChange }: Props
     editor.current?.focus();
     document.execCommand(name, false, value);
     if (editor.current) {
-      const safe = cleanHtml(editor.current.innerHTML);
+      const safe = sanitizeStudioHtml(editor.current.innerHTML);
       onChange({ html: safe, text: plainFromHtml(safe) });
     }
   }
   function block(tag: string) { command("formatBlock", tag); }
-  const tool = (label: string, icon: React.ReactNode, action: () => void) => (
+  const tool = (label: string, icon: ReactNode, action: () => void) => (
     <button type="button" title={label} aria-label={label} onMouseDown={(event) => event.preventDefault()} onClick={action} className="rounded-lg border border-border bg-background p-2 text-muted-foreground hover:bg-muted hover:text-foreground">{icon}</button>
   );
 
