@@ -3,6 +3,9 @@ import { useRef, useState, useEffect } from "react";
 import {
   BookOpen,
   Copy,
+  Pencil,
+  Check,
+  X,
   History,
   Mic,
   MicOff,
@@ -233,6 +236,8 @@ function Assistente() {
   const CONTINUE_PROMPT =
     "Continue exatamente de onde sua última resposta parou nesta conversa, sem repetir o que já está escrito. Se a resposta anterior foi cortada no meio de uma frase, lista ou cena, complete e siga em frente até concluir o trecho pedido.";
   const [copiedId, setCopiedId] = useState("");
+  const [editingMessageId, setEditingMessageId] = useState("");
+  const [editingMessageText, setEditingMessageText] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [speakingId, setSpeakingId] = useState("");
@@ -767,6 +772,43 @@ function Assistente() {
     setNotice("Versão restaurada na conversa.");
   }
 
+  function beginEditMessage(message: StoredMessage) {
+    if (busy) return;
+    setEditingMessageId(message.id);
+    setEditingMessageText(message.content);
+  }
+
+  function cancelEditMessage() {
+    setEditingMessageId("");
+    setEditingMessageText("");
+  }
+
+  function saveEditedMessage(message: StoredMessage, index: number) {
+    if (!activeProject || !editingMessageText.trim() || busy) return;
+    const updated = activeProject.messages.map((item) =>
+      item.id === message.id ? { ...item, content: editingMessageText.trim(), error: undefined } : item,
+    );
+    // Ao editar uma fala do autor, as respostas posteriores deixam de corresponder
+    // ao novo contexto. Removê-las evita que a Lia use uma conversa contraditória.
+    const nextMessages = message.role === "user" ? updated.slice(0, index) : updated;
+    updateProject(activeProject.id, { messages: nextMessages });
+    cancelEditMessage();
+    if (message.role === "user") {
+      const requestHistory = updated
+        .slice(1, index + 1)
+        .filter((item) => !item.error)
+        .map(({ role, content }) => ({ role, content }));
+      void send(editingMessageText.trim(), {
+        visibleBase: nextMessages,
+        requestHistory,
+        countTowardsGoal: false,
+      });
+      setNotice("Mensagem atualizada. A Lia está respondendo novamente a partir dela.");
+    } else {
+      setNotice("Resposta editada.");
+    }
+  }
+
   async function copyMessage(message: StoredMessage) {
     try {
       await navigator.clipboard.writeText(message.content);
@@ -1076,20 +1118,28 @@ function Assistente() {
                     <div
                       className={`rounded-2xl rounded-tl-sm px-4 py-3 leading-relaxed ring-1 ring-border ${message.error ? "bg-destructive/10 text-destructive" : "bg-card"}`}
                     >
-                      {message.content ? (
-                        message.error ? (
-                          message.content
-                        ) : (
-                          <Markdown content={message.content} />
-                        )
+                      {editingMessageId === message.id ? (
+                        <div className="space-y-2">
+                          <textarea
+                            value={editingMessageText}
+                            onChange={(event) => setEditingMessageText(event.target.value)}
+                            aria-label="Editar mensagem da Lia"
+                            className="min-h-32 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring"
+                          />
+                          <div className="flex justify-end gap-2">
+                            <button type="button" onClick={cancelEditMessage} className="rounded-lg p-2 text-muted-foreground hover:bg-accent" aria-label="Cancelar edição"><X className="h-4 w-4" /></button>
+                            <button type="button" onClick={() => saveEditedMessage(message, index)} disabled={!editingMessageText.trim()} className="rounded-lg p-2 text-muted-foreground hover:bg-accent disabled:opacity-40" aria-label={message.role === "user" ? "Salvar e reenviar" : "Salvar edição"} title={message.role === "user" ? "Salvar e reenviar" : "Salvar edição"}><Check className="h-4 w-4" /></button>
+                          </div>
+                        </div>
+                      ) : message.content ? (
+                        message.error ? message.content : <Markdown content={message.content} />
                       ) : (
-                        <span className="animate-pulse text-muted-foreground">
-                          Lia está escrevendo…
-                        </span>
+                        <span className="animate-pulse text-muted-foreground">Lia está escrevendo…</span>
                       )}
                     </div>
                     {index > 0 && message.content && (
                       <div className="mt-1 flex items-center gap-1">
+                        {!busy && <button type="button" onClick={() => beginEditMessage(message)} aria-label="Editar resposta" title="Editar" className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="h-4 w-4" /></button>}
                         <button
                           type="button"
                           onClick={() => void copyMessage(message)}
@@ -1146,11 +1196,22 @@ function Assistente() {
                   </div>
                 </div>
               ) : (
-                <div
-                  key={message.id}
-                  className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-secondary px-4 py-3 text-secondary-foreground"
-                >
-                  {message.content}
+                <div key={message.id} className="ml-auto max-w-[85%]">
+                  <div className="whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-secondary px-4 py-3 text-secondary-foreground">
+                    {editingMessageId === message.id ? (
+                      <div className="space-y-2">
+                        <textarea value={editingMessageText} onChange={(event) => setEditingMessageText(event.target.value)} aria-label="Editar sua mensagem" className="min-h-28 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring" />
+                        <div className="flex justify-end gap-2">
+                          <button type="button" onClick={cancelEditMessage} className="rounded-lg p-2 text-muted-foreground hover:bg-accent" aria-label="Cancelar edição"><X className="h-4 w-4" /></button>
+                          <button type="button" onClick={() => saveEditedMessage(message, index)} disabled={!editingMessageText.trim()} className="rounded-lg p-2 text-muted-foreground hover:bg-accent disabled:opacity-40" aria-label={message.role === "user" ? "Salvar e reenviar" : "Salvar edição"} title={message.role === "user" ? "Salvar e reenviar" : "Salvar edição"}><Check className="h-4 w-4" /></button>
+                        </div>
+                      </div>
+                    ) : message.content}
+                  </div>
+                  {editingMessageId !== message.id && !busy && <div className="mt-1 flex justify-end gap-1">
+                    <button type="button" onClick={() => void copyMessage(message)} aria-label="Copiar mensagem" title="Copiar" className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><Copy className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => beginEditMessage(message)} aria-label="Editar mensagem" title="Editar" className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="h-4 w-4" /></button>
+                  </div>}
                 </div>
               ),
             )}
