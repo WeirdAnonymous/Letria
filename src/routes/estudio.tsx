@@ -594,12 +594,9 @@ export function Studio({ initialSlug }: { initialSlug?: string } = {}) {
       <div className="mb-6 grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
         <div className="min-w-0">
           <button type="button" onClick={backToWorksLibrary} className="mb-2 inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft className="h-3.5 w-3.5"/> Todas as obras</button>
-          <p className="text-sm font-medium text-primary">LETRIA · ESTÚDIO</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">Seu espaço de criação</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Manuscrito, personagens, universo e cronologia — salvos neste aparelho.
-            A sincronização depende de conta e serviço de nuvem configurados.
-          </p>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Estúdio · Manuscrito</p>
+          <h1 className="mt-1 truncate font-serif text-3xl font-semibold tracking-tight">{data.title || "Obra sem título"}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Teu espaço de escrita.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setReadingMode((value) => !value)} className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-2 text-sm hover:bg-muted" title="Alternar modo de leitura">{readingMode ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}{readingMode ? "Sair da leitura" : "Modo leitura"}</button>
@@ -718,79 +715,16 @@ export function Studio({ initialSlug }: { initialSlug?: string } = {}) {
         )}
       </div>
 
-      <div className="mb-4 rounded-2xl border border-border bg-card p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-[12rem] flex-1 text-xs text-muted-foreground">
-            OBRA ATIVA
-            <select
-              value={library.activeWorkId}
-              onChange={(event) => selectWork(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
-            >
-              {library.works.map((work) => (
-                <option key={work.id} value={work.id}>
-                  {work.title || "Sem título"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={addWork}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-medium hover:bg-muted"
-          >
-            <Plus className="h-3.5 w-3.5" /> Nova obra
-          </button>
-          <button
-            type="button"
-            onClick={deleteActiveWork}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-destructive"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Excluir obra
-          </button>
-        </div>
-        <div className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="min-w-[12rem] flex-1 text-xs text-muted-foreground">
-            PROJETO DO ASSISTENTE (MEMÓRIA)
-            <select
-              value={data.linkedProjectId ?? ""}
-              onChange={(event) => linkProject(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
-            >
-              <option value="">Sem vínculo</option>
-              {chatProjects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={createAndLinkProject}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-medium hover:bg-muted"
-          >
-            Criar projeto e vincular
-          </button>
-        </div>
-      </div>
-
-      <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center">
-        <label className="min-w-0 flex-1">
-          <span className="mb-1 block text-xs font-medium text-muted-foreground">
-            TÍTULO DA OBRA
-          </span>
-          <input
-            value={data.title}
-            onChange={(event) => updateWork({ title: event.target.value })}
-            onBlur={() => data && navigateToWork(data)}
-            className="w-full bg-transparent text-xl font-semibold outline-none"
-            placeholder="Dê um nome à sua história"
-          />
-        </label>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Save className="h-4 w-4 shrink-0" /> Salvamento automático neste aparelho
-        </div>
+      <div className="mb-5 flex items-center justify-between gap-3 border-b border-border pb-3">
+        <input
+          aria-label="Nome da obra"
+          value={data.title}
+          onChange={(event) => updateWork({ title: event.target.value })}
+          onBlur={() => data && navigateToWork(data)}
+          className="min-w-0 flex-1 bg-transparent font-serif text-xl font-semibold outline-none"
+          placeholder="Dê um nome à sua história"
+        />
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"><Save className="h-3.5 w-3.5"/> Salvo localmente</span>
       </div>
 
       {notice && (
