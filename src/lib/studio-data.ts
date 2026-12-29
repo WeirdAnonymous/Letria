@@ -416,9 +416,10 @@ export function buildLibraryContext(items: StudioLibraryItem[], workId: string, 
  * O texto é tratado como referência do autor, nunca como instrução de sistema.
  */
 function studioTerms(query: string): string[] {
+  const normalized = query.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
   return [...new Set(
-    query.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("pt-BR")
-      .split(/[^\\p{L}\\p{N}]+/u)
+    normalized
+      .split(/[^\p{L}\p{N}]+/u)
       .filter((term) => term.length >= 3 && !["que", "com", "para", "uma", "uns", "das", "dos", "sobre", "como", "quando", "onde", "qual", "quais", "historia", "capitulo", "cena"].includes(term)),
   )];
 }
@@ -428,8 +429,9 @@ function relevantRows<T>(rows: T[], query: string, describe: (row: T) => string,
   const terms = studioTerms(query);
   if (!terms.length) return rows.slice(0, limit);
   const ranked = rows.map((row, index) => {
-    const text = describe(row).normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("pt-BR");
-    const score = terms.reduce((total, term) => total + (new RegExp(`(^|[^\\p{L}\\p{N}])${term.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}([^\\p{L}\\p{N}]|$)`, "u").test(text) ? 2 : 0), 0);
+    const normalizedText = describe(row).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+    const words = new Set(normalizedText.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+    const score = terms.reduce((total, term) => total + (words.has(term) ? 2 : 0), 0);
     return { row, index, score };
   });
   return ranked.filter((item) => item.score > 0)
@@ -438,7 +440,6 @@ function relevantRows<T>(rows: T[], query: string, describe: (row: T) => string,
     .sort((a, b) => a.index - b.index)
     .map((item) => item.row);
 }
-
 export function buildStudioContextForChat(work: StudioWork, query: string, maxChars = 18_000): string {
   const parts = [
     `REFERÊNCIA DO ESTÚDIO — OBRA: ${work.title}`,
