@@ -6,6 +6,9 @@ import { buildChatPrompt } from "@/lib/ai";
 const msg = (role: "user" | "assistant", content: string) => ({ role, content });
 
 describe("estratégia de contexto", () => {
+  it("identifica pedidos para criar uma obra completa", () => {
+    expect(detectIntent("Cria um romance inteiro do zero com fantasia e mistério.")).toBe("criar_obra");
+  });
   it("respeita o máximo de mensagens", () => {
     const many = Array.from({ length: 200 }, (_, i) => msg(i % 2 ? "assistant" : "user", `m${i}`));
     expect(fitHistory(many).messages.length).toBeLessThanOrEqual(CHAT_HISTORY_MAX_MESSAGES);

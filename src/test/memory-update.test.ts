@@ -30,6 +30,18 @@ describe("atualização progressiva da memória", () => {
     expect(next.world).toBe("Reino de Aster");
     expect(next.summary).toBe("Ana fugiu");
   });
+  it("incorpora os novos campos estruturados sem perder campos antigos", () => {
+    const previous = { ...EMPTY_MEMORY, characters: "Mara tem 19 anos." };
+    const next = parseMemoryResponse(
+      JSON.stringify({ ...previous, timeline: "Ano 1: chegada.", canon: "Confirmado: Mara tem 19 anos.", narrative: "Capítulo 2, cena da estação.", outline: "Capítulo 3: confronto." }),
+      previous,
+    );
+    expect(next.characters).toBe("Mara tem 19 anos.");
+    expect(next.timeline).toContain("Ano 1");
+    expect(next.canon).toContain("Confirmado");
+    expect(next.narrative).toContain("Capítulo 2");
+    expect(next.outline).toContain("Capítulo 3");
+  });
   it("recusa resposta sem JSON", () => {
     expect(() => parseMemoryResponse("não sei", EMPTY_MEMORY)).toThrow();
   });
