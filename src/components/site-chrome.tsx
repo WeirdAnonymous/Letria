@@ -45,11 +45,9 @@ function ThemeToggle() {
 
 const navigation = [
   { to: "/inicio" as const, label: "Início", icon: House, group: "workspace" },
-  { to: "/estudio" as const, label: "Meus projetos", icon: BookOpen, group: "workspace" },
+  { to: "/estudio" as const, label: "Estúdio", icon: BookOpen, group: "workspace" },
   { to: "/assistente" as const, label: "Lia", icon: Sparkles, group: "create" },
-  { to: "/write" as const, label: "Write", icon: FilePenLine, group: "create" },
   { to: "/biblioteca" as const, label: "Biblioteca", icon: Library, group: "organize" },
-  { to: "/atelie" as const, label: "Ateliê", icon: Palette, group: "organize" },
   { to: "/ferramentas" as const, label: "Ferramentas", icon: Wrench, group: "organize" },
   { to: "/busca" as const, label: "Busca", icon: Search, group: "other" },
   { to: "/planos" as const, label: "Planos", icon: Gem, group: "other" },
