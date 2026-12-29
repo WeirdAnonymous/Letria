@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   BookOpen,
   Clapperboard,
@@ -83,6 +83,10 @@ export const Route = createFileRoute("/estudio")({
   component: Studio,
 });
 
+function slugifyWorkTitle(title: string) {
+  return title.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "obra-sem-titulo";
+}
+
 function patchCharacter(
   list: StudioCharacter[],
   id: string,
@@ -91,8 +95,9 @@ function patchCharacter(
   return list.map((item) => (item.id === id ? { ...item, ...patch } : item));
 }
 
-function Studio() {
-  const target = Route.useSearch();
+export function Studio({ initialSlug }: { initialSlug?: string } = {}) {
+  const target = useSearch({ strict: false }) as { work?: string; chapter?: string; kind?: string; section?: string };
+  const navigate = useNavigate();
   const [library, setLibrary] = useState<StudioLibrary | null>(null);
   const [chatProjects, setChatProjects] = useState<{ id: string; title: string }[]>([]);
   const [activeChapterId, setActiveChapterId] = useState("");
@@ -131,9 +136,11 @@ function Studio() {
       await hydrateLocalData();
       if (cancelled) return;
       const existing = readStudio();
-      const studio = target.work && existing.works.some((w) => w.id === target.work) ? { ...existing, activeWorkId: target.work } : existing;
+      const slugWork = initialSlug ? existing.works.find((w) => slugifyWorkTitle(w.title) === initialSlug) : undefined;
+      const requestedWorkId = target.work || slugWork?.id;
+      const studio = requestedWorkId && existing.works.some((w) => w.id === requestedWorkId) ? { ...existing, activeWorkId: requestedWorkId } : existing;
       setLibrary(studio);
-      setShowWorksLibrary(!target.work);
+      setShowWorksLibrary(!requestedWorkId);
       const work = getActiveWork(studio);
       const initialChapterId = work.chapters.find((c) => c.id === target.chapter)?.id ?? work.chapters[0]?.id ?? "";
       setActiveChapterId(initialChapterId);
@@ -152,6 +159,11 @@ function Studio() {
     writeStudio(library);
   }, [library, hydrated]);
 
+  function navigateToWork(work: StudioWork) {
+    const slug = slugifyWorkTitle(work.title);
+    void navigate({ to: `/estudio/${slug}` as never });
+  }
+
   function selectWork(workId: string) {
     if (!library) return;
     const work = library.works.find((w) => w.id === workId);
@@ -163,6 +175,7 @@ function Studio() {
     setReview("");
     setCompareChapterId("");
     setTab("manuscript");
+    navigateToWork(work);
   }
 
   function addWork() {
@@ -178,9 +191,11 @@ function Studio() {
     setActiveChapterId(work.chapters[0]?.id ?? "");
     setOpenChapterIds(work.chapters[0]?.id ? [work.chapters[0].id] : []);
     setNotice("Nova obra criada. Vincule um projeto do Assistente para a memória ficar ligada.");
+    navigateToWork(work);
   }
 
   function backToWorksLibrary() {
+    void navigate({ to: "/estudio" });
     setShowWorksLibrary(true);
     setChapterPanelOpen(false);
     setReview("");
@@ -768,6 +783,7 @@ function Studio() {
           <input
             value={data.title}
             onChange={(event) => updateWork({ title: event.target.value })}
+            onBlur={() => data && navigateToWork(data)}
             className="w-full bg-transparent text-xl font-semibold outline-none"
             placeholder="Dê um nome à sua história"
           />
