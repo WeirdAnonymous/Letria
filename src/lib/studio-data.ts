@@ -1,6 +1,6 @@
 /** Tipos e helpers do Estúdio — biblioteca de obras + fichas. */
 
-export type StudioChapter = { id: string; title: string; content: string };
+export type StudioChapter = { id: string; title: string; content: string; contentHtml?: string };
 
 /** Ficha individual do banco de personagens. */
 export type StudioCharacter = {
@@ -137,6 +137,7 @@ function normalizeChapters(raw: unknown): StudioChapter[] {
       id: asId(row["id"]),
       title: asString(row["title"], `Capítulo ${index + 1}`),
       content: asString(row["content"]),
+      ...(typeof row["contentHtml"] === "string" ? { contentHtml: row["contentHtml"] } : {}),
     };
   });
 }
