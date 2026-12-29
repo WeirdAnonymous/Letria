@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, BookOpen, ImagePlus, Library, PenLine, SlidersHorizontal, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, ImagePlus, Library, PenLine, SlidersHorizontal, Sparkles, WandSparkles, Feather, BookMarked } from "lucide-react";
 import { LiaAvatar } from "@/components/site-chrome";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -154,7 +154,7 @@ function Inicio() {
 
   const liaBox =
     prefs.liaPosition === "hidden" ? null : (
-      <section className="rounded-3xl border border-border bg-card p-5 shadow-elegant">
+      <section className="dashboard-lia-card rounded-3xl border border-border bg-card p-5 shadow-elegant">
         <div className="flex items-center gap-3">
           <LiaAvatar className="h-11 w-11" />
           <div>
@@ -229,9 +229,9 @@ function Inicio() {
   );
 
   const projectsCard = hidden("projects") ? null : (
-    <section>
-      <div className="mb-3 flex items-end justify-between gap-3">
-        <h2 className="text-xl font-semibold">Seus projetos</h2>
+    <section className="dashboard-section">
+      <div className="mb-4 flex items-end justify-between gap-3">
+        <div><p className="editorial-eyebrow">Seu espaço criativo</p><h2 className="mt-1 text-2xl font-semibold">Seus projetos</h2></div>
         <Link to="/assistente" className="text-sm font-medium text-primary hover:underline">
           Abrir a Lia
         </Link>
@@ -256,7 +256,7 @@ function Inicio() {
               key={project.id}
               type="button"
               onClick={() => openProject(project.id)}
-              className="rounded-2xl border border-border bg-card p-4 text-left transition hover:border-primary/40"
+              className="dashboard-project-card rounded-2xl border border-border bg-card p-4 text-left transition hover:border-primary/40"
             >
               <span className="block text-xs text-muted-foreground">{formatDate(project.updatedAt)}</span>
               <span className="mt-1 line-clamp-2 block font-semibold">{project.title}</span>
@@ -270,9 +270,9 @@ function Inicio() {
 
   const worksCard =
     hidden("works") || !ready || works.length === 0 ? null : (
-      <section>
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <h2 className="text-xl font-semibold">Obras do Estúdio</h2>
+      <section className="dashboard-section">
+        <div className="mb-4 flex items-end justify-between gap-3">
+          <div><p className="editorial-eyebrow">Manuscritos em andamento</p><h2 className="mt-1 text-2xl font-semibold">Obras do Estúdio</h2></div>
           <Link to="/estudio" className="text-sm font-medium text-primary hover:underline">
             Abrir o Estúdio
           </Link>
@@ -282,7 +282,7 @@ function Inicio() {
             <Link
               key={work.id}
               to="/estudio"
-              className="rounded-2xl border border-border bg-card p-4 transition hover:border-primary/40"
+              className="dashboard-project-card rounded-2xl border border-border bg-card p-4 transition hover:border-primary/40"
             >
               <span className="block text-xs text-muted-foreground">{formatDate(work.updatedAt)}</span>
               <span className="mt-1 line-clamp-2 block font-semibold">{work.title}</span>
@@ -296,8 +296,8 @@ function Inicio() {
     );
 
   const shortcutsCard = hidden("shortcuts") ? null : (
-    <section>
-      <h2 className="mb-3 text-xl font-semibold">Atalhos</h2>
+    <section className="dashboard-section">
+      <div className="mb-4"><p className="editorial-eyebrow">Acesso rápido</p><h2 className="mt-1 text-2xl font-semibold">Suas ferramentas</h2></div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { to: "/assistente" as const, label: "Lia", icon: Sparkles },
@@ -308,7 +308,7 @@ function Inicio() {
           <Link
             key={to}
             to={to}
-            className="flex flex-col items-center gap-2 rounded-2xl border border-border bg-card p-4 text-sm font-medium transition hover:border-primary/40"
+            className="dashboard-tool-card flex flex-col items-center gap-2 rounded-2xl border border-border bg-card p-4 text-sm font-medium transition hover:border-primary/40"
           >
             <Icon className="h-6 w-6 text-primary" strokeWidth={1.7} />
             {label}
@@ -318,20 +318,43 @@ function Inicio() {
     </section>
   );
 
+  const suggestionsCard = (
+    <section className="dashboard-section">
+      <div className="mb-4 flex items-end justify-between gap-3">
+        <div><p className="editorial-eyebrow">Um empurrão criativo</p><h2 className="mt-1 text-2xl font-semibold">Sugestões para você</h2></div>
+        <Link to="/ferramentas" className="text-sm font-semibold text-primary hover:underline">Explorar ferramentas</Link>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        {[
+          { icon: WandSparkles, title: "Destrave uma cena", body: "Experimente três caminhos diferentes para o próximo capítulo.", prompt: "Me dê três possibilidades interessantes para desenvolver a próxima cena de uma história." },
+          { icon: BookMarked, title: "Fortaleça seus personagens", body: "Encontre desejos, conflitos e contradições que dão profundidade.", prompt: "Ajude-me a aprofundar um personagem, explorando desejos, contradições, conflitos e evolução." },
+          { icon: Feather, title: "Dê ritmo ao capítulo", body: "Descubra onde acelerar, respirar ou criar tensão.", prompt: "Analise como posso melhorar o ritmo narrativo de um capítulo, sem mudar os acontecimentos." },
+        ].map(({ icon: Icon, title, body, prompt }) => (
+          <button key={title} type="button" onClick={() => { try { window.sessionStorage.setItem("letria.pending-prompt", prompt); } catch {} void navigate({ to: "/assistente" }); }} className="dashboard-suggestion-card text-left">
+            <span className="dashboard-suggestion-icon"><Icon className="h-5 w-5" /></span>
+            <span className="mt-3 block font-semibold">{title}</span>
+            <span className="mt-1 block text-sm leading-6 text-muted-foreground">{body}</span>
+            <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary">Experimentar <ArrowRight className="h-4 w-4" /></span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+
   const liaRight = prefs.liaPosition === "right" && liaBox;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-      <section className="relative overflow-hidden rounded-3xl border border-border shadow-elegant">
+    <main className="dashboard-shell mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-8">
+      <section className="dashboard-hero relative overflow-hidden rounded-[1.8rem] border border-border shadow-elegant">
         {banner ? (
           <img src={banner} alt="" className="absolute inset-0 h-full w-full object-cover" />
         ) : (
           <div className="absolute inset-0 bg-gradient-soft" />
         )}
         {banner && <div className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/35 to-black/10" />}
-        <div className={`relative flex min-h-52 flex-col justify-end gap-4 p-6 sm:min-h-60 sm:p-8 ${banner ? "text-white" : ""}`}>
+        <div className={`relative flex min-h-56 flex-col justify-end gap-4 p-6 sm:min-h-64 sm:p-9 ${banner ? "text-white" : ""}`}>
           <div>
-            <h1 className="text-3xl font-semibold sm:text-4xl">
+            <h1 className="max-w-2xl text-3xl font-semibold leading-tight sm:text-[2.65rem]">
               Boas-vindas de volta{nickname ? `, ${nickname}` : ""}!
             </h1>
             <p className={`mt-1 ${banner ? "text-white/85" : "text-muted-foreground"}`}>
@@ -366,6 +389,7 @@ function Inicio() {
           {projectsCard}
           {worksCard}
           {shortcutsCard}
+          {suggestionsCard}
         </div>
         {(liaRight || goalCard) && (
           <div className="grid content-start gap-6">

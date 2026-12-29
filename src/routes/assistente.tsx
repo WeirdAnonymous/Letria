@@ -34,7 +34,7 @@ import { extractDocumentText } from "@/lib/document-extract";
 import { buildLibraryDocumentContext, saveLibraryDocument } from "@/lib/document-store";
 import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 import { fitHistory } from "@/lib/ai/lia-context";
-import { buildLibraryContext } from "@/lib/studio-data";
+import { buildLibraryContext, buildStudioContextForChat } from "@/lib/studio-data";
 import {
   batchText,
   MEMORY_UPDATE_THRESHOLD,
@@ -520,15 +520,16 @@ function Assistente() {
       const libraryContext = linkedWork
         ? buildLibraryContext(studioSnapshot.libraryItems, linkedWork.id)
         : "";
+      const studioContext = linkedWork ? buildStudioContextForChat(linkedWork, trimmed) : "";
       const documentContext = await buildLibraryDocumentContext(
         studioSnapshot.libraryItems,
         linkedWork?.id ?? "",
         trimmed,
       );
-      const contextualMemory = libraryContext || documentContext
+      const contextualMemory = libraryContext || documentContext || studioContext
         ? {
             ...project.memory,
-            world: [documentContext, project.memory.world, libraryContext].filter(Boolean).join("\n\n"),
+            world: [project.memory.world, studioContext, documentContext, libraryContext].filter(Boolean).join("\n\n"),
           }
         : project.memory;
       const streamMeta = await streamLetria(
@@ -1063,7 +1064,7 @@ function Assistente() {
   }
 
   return (
-    <main className="mx-auto flex h-[calc(100dvh-4rem)] min-h-[26rem] max-w-4xl flex-col px-4">
+    <main className="chat-shell mx-auto flex h-[calc(100dvh-4.5rem)] min-h-[26rem] max-w-5xl flex-col px-3 sm:px-5">
       <div className="flex items-center gap-2 border-b border-border py-2">
         <ChatHistorySheet
           projects={projects}
@@ -1121,7 +1122,7 @@ function Assistente() {
                   <LiaAvatar />
                   <div className="min-w-0 flex-1">
                     <div
-                      className={`rounded-2xl rounded-tl-sm px-4 py-3 leading-relaxed ring-1 ring-border ${message.error ? "bg-destructive/10 text-destructive" : "bg-card"}`}
+                      className={`chat-bubble rounded-2xl rounded-tl-sm px-4 py-4 text-[15px] leading-7 ring-1 ring-border sm:px-5 ${message.error ? "bg-destructive/10 text-destructive" : "bg-card"}`}
                     >
                       {editingMessageId === message.id ? (
                         <div className="space-y-2">
@@ -1201,8 +1202,8 @@ function Assistente() {
                   </div>
                 </div>
               ) : (
-                <div key={message.id} className="ml-auto max-w-[85%]">
-                  <div className="whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-secondary px-4 py-3 text-secondary-foreground">
+                <div key={message.id} className="ml-auto max-w-[92%] sm:max-w-[85%]">
+                  <div className="chat-user-bubble whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-secondary px-4 py-3 text-[15px] leading-7 text-secondary-foreground sm:px-5">
                     {editingMessageId === message.id ? (
                       <div className="space-y-2">
                         <textarea value={editingMessageText} onChange={(event) => setEditingMessageText(event.target.value)} aria-label="Editar sua mensagem" className="min-h-28 w-full resize-y rounded-lg border border-border bg-background p-3 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring" />
@@ -1247,7 +1248,7 @@ function Assistente() {
               event.preventDefault();
               void send(input);
             }}
-            className="mb-3 rounded-2xl bg-card p-2 shadow-elegant ring-1 ring-border"
+            className="chat-composer sticky bottom-0 z-10 mb-3 rounded-[1.4rem] border border-border/80 bg-card/95 p-2.5 shadow-elegant backdrop-blur-xl sm:p-3"
           >
             <input
               ref={fileInputRef}
@@ -1266,7 +1267,7 @@ function Assistente() {
                 onClick={() => setOptionsOpen(true)}
                 aria-label="Opções do chat"
                 title="Modo da Lia, modelos, memória e mais"
-                className="shrink-0 rounded-xl border border-border p-3 text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="chat-composer-action shrink-0 rounded-2xl border border-border p-3.5 text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 <SlidersHorizontal className="h-4 w-4" />
               </button>
@@ -1274,7 +1275,7 @@ function Assistente() {
                 value={input}
                 maxLength={MAX_INPUT_CHARS}
                 onChange={(event) => setInput(event.target.value)}
-                rows={2}
+                rows={3}
                 aria-label="Mensagem para a Lia"
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
@@ -1283,7 +1284,7 @@ function Assistente() {
                   }
                 }}
                 placeholder="Conte sua ideia para a Lia…"
-                className="max-h-40 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent px-2 py-1 outline-hidden"
+                className="chat-input max-h-52 min-h-[5.25rem] min-w-0 flex-1 resize-y overflow-y-auto rounded-xl bg-background/55 px-3 py-3 text-[16px] leading-6 text-foreground outline-hidden placeholder:text-muted-foreground/85 focus:ring-2 focus:ring-ring/50"
               />
               <button
                 type="button"
@@ -1291,7 +1292,7 @@ function Assistente() {
                 disabled={busy}
                 aria-label={listening ? "Parar ditado" : "Ditado por voz"}
                 title={listening ? "Parar ditado" : "Ditado por voz em português"}
-                className={`shrink-0 rounded-xl border border-border p-3 hover:bg-accent disabled:opacity-50 ${listening ? "text-primary" : "text-muted-foreground"}`}
+                className={`chat-composer-action shrink-0 rounded-2xl border border-border p-3.5 hover:bg-accent disabled:opacity-50 ${listening ? "text-primary" : "text-muted-foreground"}`}
               >
                 {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
               </button>
@@ -1310,7 +1311,7 @@ function Assistente() {
                   type="submit"
                   disabled={!input.trim()}
                   aria-label="Enviar"
-                  className="shrink-0 rounded-xl bg-gradient-primary p-3 text-primary-foreground disabled:opacity-50"
+                  className="chat-send-button shrink-0 rounded-2xl bg-gradient-primary p-3.5 text-primary-foreground shadow-sm disabled:opacity-50"
                 >
                   <Send className="h-4 w-4" />
                 </button>
@@ -1340,7 +1341,7 @@ function Assistente() {
           </Sheet>
 
           <Sheet open={optionsOpen} onOpenChange={setOptionsOpen}>
-            <SheetContent side="bottom" className="max-h-[88dvh] overflow-y-auto rounded-t-2xl">
+            <SheetContent side="bottom" className="max-h-[94dvh] overflow-y-auto rounded-t-[1.5rem] sm:max-h-[92dvh]">
               <SheetHeader>
                 <SheetTitle>Opções do chat</SheetTitle>
                 <SheetDescription>
@@ -1435,7 +1436,7 @@ function Assistente() {
                         personagens, universo e continuidade
                       </span>
                     </summary>
-                    <div className="grid gap-3 border-t border-border p-4 sm:grid-cols-2">
+                    <div className="memory-editor-grid grid gap-5 border-t border-border p-4 sm:p-5">
                       <MemoryField
                         label="Estilo e voz (narração e falas)"
                         value={activeProject.memory.style}
@@ -1795,10 +1796,12 @@ function MemoryField({
       <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        rows={3}
-        className="w-full resize-y rounded-lg border border-border bg-background px-3 py-2 text-sm outline-hidden focus:ring-2 focus:ring-ring"
+        rows={7}
+        spellCheck
+        className="memory-field-input min-h-44 w-full resize-y rounded-xl border border-border bg-background px-4 py-3 text-[15px] leading-6 text-foreground outline-hidden transition focus:border-primary/60 focus:ring-2 focus:ring-ring/35"
         placeholder={`Anote ${label.toLowerCase()}…`}
       />
+      <span className="block text-right text-[11px] text-muted-foreground">{value.length.toLocaleString("pt-BR")} caracteres</span>
     </label>
   );
 }
