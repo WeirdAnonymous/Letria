@@ -305,7 +305,8 @@ function Inicio() {
         <Link to="/estudio" search={{ section: "atelier" }} className="dashboard-tool-card flex flex-col items-center gap-2 rounded-2xl border border-border bg-card p-4 text-sm font-medium transition hover:border-primary/40"><WandSparkles className="h-6 w-6 text-primary" strokeWidth={1.7}/>Ateliê</Link>
         <Link to="/ferramentas" className="dashboard-tool-card flex flex-col items-center gap-2 rounded-2xl border border-border bg-card p-4 text-sm font-medium transition hover:border-primary/40"><BookOpen className="h-6 w-6 text-primary" strokeWidth={1.7}/>Ferramentas</Link>
         <Link to="/biblioteca" className="dashboard-tool-card flex flex-col items-center gap-2 rounded-2xl border border-border bg-card p-4 text-sm font-medium transition hover:border-primary/40"><Library className="h-6 w-6 text-primary" strokeWidth={1.7}/>Biblioteca</Link>
-      </div>    </section>
+      </div>
+    </section>
   );
 
   const suggestionsCard = (
