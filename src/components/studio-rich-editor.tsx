@@ -57,6 +57,7 @@ export function StudioRichEditor({ chapterId, html, plainText, onChange }: Props
 
   function command(name: string, value?: string) {
     editor.current?.focus();
+    document.execCommand("styleWithCSS", false, "true");
     document.execCommand(name, false, value);
     if (editor.current) {
       const safe = sanitizeStudioHtml(editor.current.innerHTML);
@@ -94,11 +95,11 @@ export function StudioRichEditor({ chapterId, html, plainText, onChange }: Props
     </div>
     <div ref={editor} role="textbox" aria-label="Texto do capítulo" aria-multiline="true" contentEditable suppressContentEditableWarning onInput={() => {
       if (!editor.current) return;
-      const safe = cleanHtml(editor.current.innerHTML);
+      const safe = sanitizeStudioHtml(editor.current.innerHTML);
       onChange({ html: safe, text: plainFromHtml(safe) });
     }} onBlur={() => {
       if (!editor.current) return;
-      const safe = cleanHtml(editor.current.innerHTML);
+      const safe = sanitizeStudioHtml(editor.current.innerHTML);
       if (editor.current.innerHTML !== safe) editor.current.innerHTML = safe;
     }} data-placeholder="Comece a escrever aqui..." className="manuscript-editor min-h-[420px] w-full bg-transparent px-4 py-5 text-base leading-8 outline-none" />
   </div>;
