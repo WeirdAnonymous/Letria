@@ -1325,7 +1325,7 @@ function Assistente() {
           </form>
 
           <Sheet open={contextOpen} onOpenChange={setContextOpen}>
-            <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+            <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
               <SheetHeader><SheetTitle>Contexto da obra</SheetTitle><SheetDescription>Informações que ajudam a Lia a manter continuidade nesta conversa.</SheetDescription></SheetHeader>
               {activeProject && <div className="mt-5 space-y-4 pb-6">
                 {[{ label: "Sinopse", value: activeProject.memory.synopsis }, { label: "Personagens", value: activeProject.memory.characters }, { label: "Universo e regras", value: activeProject.memory.world }, { label: "Continuidade", value: activeProject.memory.continuity }, { label: "Estilo e voz", value: activeProject.memory.style }, { label: "Resumo progressivo", value: activeProject.memory.summary }, { label: "Linha do tempo", value: activeProject.memory.timeline }, { label: "Cânone", value: activeProject.memory.canon }, { label: "Estado da narrativa", value: activeProject.memory.narrative }, { label: "Planejamento", value: activeProject.memory.outline }].map((field) => <section key={field.label} className="rounded-xl border border-border bg-card p-3"><h3 className="text-sm font-semibold">{field.label}</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{field.value || "Ainda não há informações salvas nesta seção."}</p></section>)}
@@ -1341,7 +1341,7 @@ function Assistente() {
           </Sheet>
 
           <Sheet open={optionsOpen} onOpenChange={setOptionsOpen}>
-            <SheetContent side="bottom" className="max-h-[94dvh] overflow-y-auto rounded-t-[1.5rem] sm:max-h-[92dvh]">
+            <SheetContent side="bottom" className="max-h-[96dvh] overflow-y-auto rounded-t-[1.5rem] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:mx-auto sm:max-h-[94dvh] sm:max-w-6xl sm:px-8">
               <SheetHeader>
                 <SheetTitle>Opções do chat</SheetTitle>
                 <SheetDescription>
@@ -1436,7 +1436,7 @@ function Assistente() {
                         personagens, universo e continuidade
                       </span>
                     </summary>
-                    <div className="memory-editor-grid grid gap-5 border-t border-border p-4 sm:p-5">
+                    <div className="memory-editor-grid grid gap-5 border-t border-border p-4 sm:p-5 lg:gap-6 lg:p-7">
                       <MemoryField
                         label="Estilo e voz (narração e falas)"
                         value={activeProject.memory.style}

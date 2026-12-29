@@ -137,7 +137,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <SiteHeader />
-      <Outlet />
+      <div className="app-content"><Outlet /></div>
       {pathname !== "/assistente" && <LiaHelp />}
       <AgeGate />
     </QueryClientProvider>

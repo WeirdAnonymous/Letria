@@ -481,7 +481,7 @@ function Studio() {
   }
 
   return (
-    <main className={`mx-auto min-h-[calc(100vh-4rem)] w-full min-w-0 px-4 py-8 pb-28 transition-all ${readingMode ? "max-w-3xl" : "max-w-6xl"}`}>
+    <main className={`studio-workspace mx-auto min-h-[calc(100vh-4rem)] w-full min-w-0 px-4 py-8 pb-28 transition-all ${readingMode ? "max-w-3xl" : "max-w-6xl"}`}>
       <div className="mb-6 grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
         <div className="min-w-0">
           <p className="text-sm font-medium text-primary">LETRIA · ESTÚDIO</p>
