@@ -186,6 +186,11 @@ function projectAsText(project: WritingProject) {
     ["Universo", project.memory.world],
     ["Personagens", project.memory.characters],
     ["Continuidade", project.memory.continuity],
+    ["Resumo da história", project.memory.summary],
+    ["Linha do tempo", project.memory.timeline],
+    ["Cânone", project.memory.canon],
+    ["Estado da narrativa", project.memory.narrative],
+    ["Planejamento da obra", project.memory.outline],
   ].filter(([, value]) => value);
   const conversation = project.messages
     .map((message) => `${message.role === "user" ? "Você" : "Lia"}:\n${message.content}`)
@@ -1322,7 +1327,7 @@ function Assistente() {
             <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
               <SheetHeader><SheetTitle>Contexto da obra</SheetTitle><SheetDescription>Informações que ajudam a Lia a manter continuidade nesta conversa.</SheetDescription></SheetHeader>
               {activeProject && <div className="mt-5 space-y-4 pb-6">
-                {[{ label: "Sinopse", value: activeProject.memory.synopsis }, { label: "Personagens", value: activeProject.memory.characters }, { label: "Universo e regras", value: activeProject.memory.world }, { label: "Continuidade", value: activeProject.memory.continuity }, { label: "Estilo e voz", value: activeProject.memory.style }, { label: "Resumo progressivo", value: activeProject.memory.summary }].map((field) => <section key={field.label} className="rounded-xl border border-border bg-card p-3"><h3 className="text-sm font-semibold">{field.label}</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{field.value || "Ainda não há informações salvas nesta seção."}</p></section>)}
+                {[{ label: "Sinopse", value: activeProject.memory.synopsis }, { label: "Personagens", value: activeProject.memory.characters }, { label: "Universo e regras", value: activeProject.memory.world }, { label: "Continuidade", value: activeProject.memory.continuity }, { label: "Estilo e voz", value: activeProject.memory.style }, { label: "Resumo progressivo", value: activeProject.memory.summary }, { label: "Linha do tempo", value: activeProject.memory.timeline }, { label: "Cânone", value: activeProject.memory.canon }, { label: "Estado da narrativa", value: activeProject.memory.narrative }, { label: "Planejamento", value: activeProject.memory.outline }].map((field) => <section key={field.label} className="rounded-xl border border-border bg-card p-3"><h3 className="text-sm font-semibold">{field.label}</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{field.value || "Ainda não há informações salvas nesta seção."}</p></section>)}
                 <section className="rounded-xl border border-primary/20 bg-primary/5 p-3">
                   <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">Biblioteca da obra</h3><span className="text-xs text-muted-foreground">{contextLibraryItems.length} materiais</span></div>
                   {contextWork ? <p className="mt-1 text-xs text-muted-foreground">Obra vinculada: {contextWork.title}</p> : <p className="mt-1 text-xs text-muted-foreground">Vincule uma obra no Estúdio para compartilhar materiais com esta conversa.</p>}
@@ -1460,6 +1465,26 @@ function Assistente() {
                         label="Resumo da história até agora"
                         value={activeProject.memory.summary}
                         onChange={(value) => setMemory("summary", value)}
+                      />
+                      <MemoryField
+                        label="Linha do tempo"
+                        value={activeProject.memory.timeline}
+                        onChange={(value) => setMemory("timeline", value)}
+                      />
+                      <MemoryField
+                        label="Cânone e status das informações"
+                        value={activeProject.memory.canon}
+                        onChange={(value) => setMemory("canon", value)}
+                      />
+                      <MemoryField
+                        label="Estado atual da narrativa"
+                        value={activeProject.memory.narrative}
+                        onChange={(value) => setMemory("narrative", value)}
+                      />
+                      <MemoryField
+                        label="Planejamento da obra"
+                        value={activeProject.memory.outline}
+                        onChange={(value) => setMemory("outline", value)}
                       />
                       <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
                         <button
