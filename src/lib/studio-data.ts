@@ -411,9 +411,34 @@ export function buildLibraryContext(items: StudioLibraryItem[], workId: string, 
 }
 
 /** Contexto estruturado do Estúdio para a conversa principal da Lia.
- * Mantém fichas e cronologia disponíveis e recupera capítulos por relevância lexical.
+ * Seleciona referências por relevância, mas preserva a ordem original da cronologia
+ * e dos capítulos para não transformar uma sequência narrativa em uma lista aleatória.
  * O texto é tratado como referência do autor, nunca como instrução de sistema.
  */
+function studioTerms(query: string): string[] {
+  return [...new Set(
+    query.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("pt-BR")
+      .split(/[^\\p{L}\\p{N}]+/u)
+      .filter((term) => term.length >= 3 && !["que", "com", "para", "uma", "uns", "das", "dos", "sobre", "como", "quando", "onde", "qual", "quais", "historia", "capitulo", "cena"].includes(term)),
+  )];
+}
+
+function relevantRows<T>(rows: T[], query: string, describe: (row: T) => string, limit: number): T[] {
+  if (rows.length <= limit) return rows;
+  const terms = studioTerms(query);
+  if (!terms.length) return rows.slice(0, limit);
+  const ranked = rows.map((row, index) => {
+    const text = describe(row).normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("pt-BR");
+    const score = terms.reduce((total, term) => total + (new RegExp(`(^|[^\\p{L}\\p{N}])${term.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")}([^\\p{L}\\p{N}]|$)`, "u").test(text) ? 2 : 0), 0);
+    return { row, index, score };
+  });
+  return ranked.filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, limit)
+    .sort((a, b) => a.index - b.index)
+    .map((item) => item.row);
+}
+
 export function buildStudioContextForChat(work: StudioWork, query: string, maxChars = 18_000): string {
   const parts = [
     `REFERÊNCIA DO ESTÚDIO — OBRA: ${work.title}`,
@@ -424,7 +449,9 @@ export function buildStudioContextForChat(work: StudioWork, query: string, maxCh
     parts.push("", `${heading}:`, ...rows);
   };
 
-  add("PERSONAGENS CADASTRADOS", work.characters.slice(0, 35).map((c) => [
+  const characters = relevantRows(work.characters, query, (c) =>
+    [c.name, c.role, c.age, c.appearance, c.personality, c.description, c.relationships, c.secrets].join(" "), 35);
+  add("PERSONAGENS CADASTRADOS", characters.map((c) => [
     `• ${c.name}${c.role ? ` — ${c.role}` : ""}`,
     c.age ? `Idade: ${c.age}` : "",
     c.appearance ? `Aparência: ${c.appearance}` : "",
@@ -434,29 +461,27 @@ export function buildStudioContextForChat(work: StudioWork, query: string, maxCh
     c.secrets ? `Segredos: ${c.secrets}` : "",
   ].filter(Boolean).join("\n").slice(0, 1_600)));
 
-  add("UNIVERSO E REGRAS", work.world.slice(0, 30).map((note) =>
-    `• ${note.title}: ${note.content}`.slice(0, 1_800),
-  ));
-  add("CRONOLOGIA CADASTRADA — PRESERVE A ORDEM", work.timeline.slice(0, 60).map((event, index) =>
-    `${index + 1}. ${[event.date, event.title].filter(Boolean).join(" — ")}: ${event.description}`.slice(0, 900),
-  ));
-  add("CENAS E PLANEJAMENTO", work.scenes.slice(0, 45).map((scene) =>
-    `• ${scene.title}${scene.characters ? ` [Personagens: ${scene.characters}]` : ""}\nResumo: ${scene.summary}\nNotas: ${scene.notes}`.slice(0, 1_200),
-  ));
+  const world = relevantRows(work.world, query, (note) => `${note.title} ${note.content}`, 30);
+  add("UNIVERSO E REGRAS", world.map((note) => `• ${note.title}: ${note.content}`.slice(0, 1_800)));
 
-  const terms = [...new Set(query.toLocaleLowerCase("pt-BR").match(/[\p{L}\p{N}]{3,}/gu) ?? [])];
-  const chapterScore = work.chapters.map((chapter, index) => {
-    const haystack = `${chapter.title} ${chapter.content}`.toLocaleLowerCase("pt-BR");
-    const title = chapter.title.toLocaleLowerCase("pt-BR");
-    const score = terms.reduce((sum, term) => sum + (haystack.includes(term) ? (title.includes(term) ? 3 : 1) : 0), 0);
-    return { chapter, index, score };
-  }).filter((item) => item.chapter.content.trim());
-  chapterScore.sort((a, b) => b.score - a.score || b.index - a.index);
-  const selected = chapterScore.slice(0, 4);
-  if (selected.length) {
-    add("CAPÍTULOS MAIS RELEVANTES PARA A MENSAGEM ATUAL", selected.map(({ chapter, index }) =>
-      `• ${chapter.title || `Capítulo ${index + 1}`}\n${chapter.content.slice(0, 2_600)}`,
-    ));
+  // Seleciona eventos relevantes, mas os devolve na ordem cadastrada.
+  const timeline = relevantRows(work.timeline, query, (event) =>
+    `${event.date} ${event.title} ${event.description}`, 60);
+  add("CRONOLOGIA CADASTRADA — PRESERVE A ORDEM", timeline.map((event, index) =>
+    `${index + 1}. ${[event.date, event.title].filter(Boolean).join(" — ")}: ${event.description}`.slice(0, 900)));
+
+  const scenes = relevantRows(work.scenes, query, (scene) =>
+    `${scene.title} ${scene.summary} ${scene.characters} ${scene.notes}`, 45);
+  add("CENAS E PLANEJAMENTO", scenes.map((scene) =>
+    `• ${scene.title}${scene.characters ? ` [Personagens: ${scene.characters}]` : ""}\nResumo: ${scene.summary}\nNotas: ${scene.notes}`.slice(0, 1_200)));
+
+  const chapters = relevantRows(work.chapters.filter((chapter) => chapter.content.trim()), query,
+    (chapter) => `${chapter.title} ${chapter.content}`, 4);
+  if (chapters.length) {
+    add("CAPÍTULOS MAIS RELEVANTES PARA A MENSAGEM ATUAL", chapters.map((chapter) => {
+      const index = work.chapters.findIndex((item) => item.id === chapter.id);
+      return `• ${chapter.title || `Capítulo ${index + 1}`}\n${chapter.content.slice(0, 2_600)}`;
+    }));
   }
 
   let result = parts.join("\n");
