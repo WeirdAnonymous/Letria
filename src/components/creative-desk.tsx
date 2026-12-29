@@ -80,7 +80,7 @@ export function CreativeDesk({ mode, requestedDraft }: { mode: "atelier" | "writ
     writeToolWorkspace({ tool: "melhorar", text, instructions: "Preserve a intenção e a voz do autor.", output: "" });
   }
 
-  return <main className="mx-auto min-w-0 max-w-6xl px-4 py-8 pb-28">
+  return <main className="atelier-workspace mx-auto min-w-0 max-w-6xl px-4 py-8 pb-28">
     <header className="grid min-w-0 gap-4 border-b border-border pb-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="min-w-0"><p className="text-xs font-medium text-primary">{atelier ? "EXPERIMENTAÇÃO CRIATIVA" : "ESCRITA PROFISSIONAL E ACADÊMICA"}</p><h1 className="mt-2 text-4xl font-semibold">{atelier ? "Ateliê" : "Letria Write"}</h1><p className="mt-2 text-muted-foreground">{atelier ? "Ideias e possibilidades · fora do cânone das suas obras" : "Documentos, relatórios, propostas e roteiros"}</p></div>
       <Button variant="outline" onClick={() => newText("blank")}><FilePlus2 /> {atelier ? "Novo experimento" : "Novo documento"}</Button>
