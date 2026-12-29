@@ -64,6 +64,8 @@ const groups = [
 
 export function SiteHeader() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const routeSearch = useRouterState({ select: (state) => state.location.search as Record<string, unknown> });
+  const studioSection = typeof routeSearch["section"] === "string" ? routeSearch["section"] : "manuscript";
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -79,7 +81,25 @@ export function SiteHeader() {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, [navigate]);
 
-  const links = (mobile = false) => groups.map((group) => (
+  const links = (mobile = false) => pathname.startsWith("/estudio") ? (
+    <div className="nav-group">
+      <p className="nav-group-label">ESTÚDIO</p>
+      <Link to="/inicio" className="nav-link"><House className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8}/><span>Voltar ao início</span></Link>
+      {[
+        { section: "manuscript", label: "Visão geral", icon: BookOpen },
+        { section: "write", label: "Write", icon: FilePenLine },
+        { section: "atelier", label: "Ateliê", icon: Palette },
+        { section: "tools", label: "Ferramentas", icon: Wrench },
+      ].map(({ section, label, icon: Icon }) => (
+        <Link key={section} to="/estudio" search={section === "manuscript" ? {} : { section }} title={collapsed && !mobile ? label : undefined}
+          className={`nav-link ${studioSection === section ? "nav-link-active" : ""} ${collapsed && !mobile ? "nav-link-collapsed" : ""}`}>
+          <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8}/><span className={collapsed && !mobile ? "xl:hidden" : ""}>{label}</span>
+          {studioSection === section && <span className="nav-active-indicator"/>}
+        </Link>
+      ))}
+      <Link to="/assistente" className="nav-link"><Sparkles className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8}/><span>Conversar com a Lia</span></Link>
+    </div>
+  ) : groups.map((group) => (
     <div key={group.id} className="nav-group">
       <p className="nav-group-label">{group.label}</p>
       {navigation.filter((item) => item.group === group.id).map(({ to, label, icon: Icon }) => {
