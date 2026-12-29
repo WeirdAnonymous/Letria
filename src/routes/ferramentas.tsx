@@ -41,7 +41,11 @@ export const Route = createFileRoute("/ferramentas")({
 });
 
 function Ferramentas() {
-  const { draft: requestedDraft } = Route.useSearch();
+  const { draft } = Route.useSearch();
+  return <FerramentasWorkspace requestedDraft={draft} />;
+}
+
+export function FerramentasWorkspace({ requestedDraft }: { requestedDraft?: string } = {}) {
   const [tool, setTool] = useState<ToolId>("melhorar");
   const [toolSearch, setToolSearch] = useState("");
   const [toolCategory, setToolCategory] = useState("Todas");
