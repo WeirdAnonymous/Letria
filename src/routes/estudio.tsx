@@ -95,6 +95,7 @@ function Studio() {
   const [library, setLibrary] = useState<StudioLibrary | null>(null);
   const [chatProjects, setChatProjects] = useState<{ id: string; title: string }[]>([]);
   const [activeChapterId, setActiveChapterId] = useState("");
+  const [openChapterIds, setOpenChapterIds] = useState<string[]>([]);
   const [tab, setTab] = useState<Tab>("manuscript");
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
@@ -131,7 +132,9 @@ function Studio() {
       const studio = target.work && existing.works.some((w) => w.id === target.work) ? { ...existing, activeWorkId: target.work } : existing;
       setLibrary(studio);
       const work = getActiveWork(studio);
-      setActiveChapterId(work.chapters.find((c) => c.id === target.chapter)?.id ?? work.chapters[0]?.id ?? "");
+      const initialChapterId = work.chapters.find((c) => c.id === target.chapter)?.id ?? work.chapters[0]?.id ?? "";
+      setActiveChapterId(initialChapterId);
+      setOpenChapterIds(initialChapterId ? [initialChapterId] : []);
       setTab(target.kind === "Personagem" ? "characters" : target.kind === "Universo" ? "world" : target.kind === "Cronologia" ? "timeline" : target.kind === "Cena" ? "scenes" : "manuscript");
       setChatProjects(readProjects().map((p) => ({ id: p.id, title: p.title })));
       setHydrated(true);
@@ -152,6 +155,7 @@ function Studio() {
     if (!work) return;
     setLibrary({ ...library, activeWorkId: workId });
     setActiveChapterId(work.chapters[0]?.id ?? "");
+    setOpenChapterIds(work.chapters[0]?.id ? [work.chapters[0].id] : []);
     setReview("");
     setCompareChapterId("");
     setTab("manuscript");
@@ -167,6 +171,7 @@ function Studio() {
       activeWorkId: work.id,
     });
     setActiveChapterId(work.chapters[0]?.id ?? "");
+    setOpenChapterIds(work.chapters[0]?.id ? [work.chapters[0].id] : []);
     setNotice("Nova obra criada. Vincule um projeto do Assistente para a memória ficar ligada.");
   }
 
@@ -217,6 +222,23 @@ function Studio() {
     });
   }
 
+  function openChapter(chapterId: string) {
+    setActiveChapterId(chapterId);
+    setOpenChapterIds((current) => current.includes(chapterId) ? current : [...current, chapterId]);
+    setChapterPanelOpen(false);
+    setTab("manuscript");
+  }
+
+  function closeChapterTab(chapterId: string) {
+    setOpenChapterIds((current) => {
+      const next = current.filter((id) => id !== chapterId);
+      if (activeChapterId === chapterId) {
+        setActiveChapterId(next[next.length - 1] ?? data?.chapters[0]?.id ?? "");
+      }
+      return next;
+    });
+  }
+
   function addChapter() {
     if (!data) return;
     const chapter = {
@@ -226,6 +248,7 @@ function Studio() {
     };
     updateWork({ chapters: [...data.chapters, chapter] });
     setActiveChapterId(chapter.id);
+    setOpenChapterIds((current) => current.includes(chapter.id) ? current : [...current, chapter.id]);
     setChapterPanelOpen(false);
     setTab("manuscript");
   }
@@ -722,12 +745,15 @@ function Studio() {
             <span className="min-w-0 truncate text-xs text-muted-foreground">{activeChapter?.title || "Sem título"}</span>
           </div>}
           {!readingMode && <div className="mb-3 flex gap-1 overflow-x-auto border-b border-border pb-2" role="tablist" aria-label="Documentos abertos">
-            {data.chapters.map((chapter, index) => (
-              <button key={chapter.id} type="button" role="tab" aria-selected={chapter.id === activeChapter?.id} onClick={() => setActiveChapterId(chapter.id)} className={`flex max-w-52 shrink-0 items-center gap-2 rounded-t-lg border-b-2 px-3 py-2 text-sm transition-colors ${chapter.id === activeChapter?.id ? "border-primary bg-card font-semibold text-foreground" : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
-                <FileText className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{chapter.title || "Capítulo " + (index + 1)}</span>
-              </button>
-            ))}
-            <button type="button" onClick={addChapter} className="shrink-0 rounded-lg px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Abrir novo capítulo" title="Novo capítulo"><Plus className="h-4 w-4" /></button>
+            {openChapterIds.map((chapterId) => {
+              const chapter = data.chapters.find((item) => item.id === chapterId);
+              if (!chapter) return null;
+              return <div key={chapter.id} className={`flex max-w-56 shrink-0 items-center gap-1 rounded-t-lg border-b-2 px-2 ${chapter.id === activeChapter?.id ? "border-primary bg-card" : "border-transparent hover:bg-muted"}`}>
+                <button type="button" role="tab" aria-selected={chapter.id === activeChapter?.id} onClick={() => setActiveChapterId(chapter.id)} className={`min-w-0 truncate py-2 text-sm ${chapter.id === activeChapter?.id ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{chapter.title || "Sem título"}</button>
+                <button type="button" onClick={() => closeChapterTab(chapter.id)} className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`Fechar ${chapter.title || "documento"}`}><X className="h-3 w-3" /></button>
+              </div>;
+            })}
+            <button type="button" onClick={addChapter} className="shrink-0 rounded-lg px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Criar capítulo" title="Novo capítulo"><Plus className="h-4 w-4" /></button>
           </div>}
           <div className={readingMode ? "mx-auto min-w-0 max-w-3xl" : "grid min-w-0 gap-4 lg:grid-cols-[250px_minmax(0,1fr)]"}>
           <aside className="hidden rounded-2xl border border-border bg-card p-3 shadow-sm lg:block">
@@ -745,7 +771,7 @@ function Studio() {
             <div className="grid gap-1">
               {data.chapters.map((chapter, index) => (
                 <div key={chapter.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
-                  <Button variant={chapter.id === activeChapter?.id ? "secondary" : "ghost"} onClick={() => setActiveChapterId(chapter.id)} className="h-auto min-w-0 justify-start whitespace-normal px-2 py-2 text-left">
+                  <Button variant={chapter.id === activeChapter?.id ? "secondary" : "ghost"} onClick={() => openChapter(chapter.id)} className="h-auto min-w-0 justify-start whitespace-normal px-2 py-2 text-left">
                     <span className="shrink-0 text-muted-foreground">{index + 1}.</span><span className="min-w-0 break-words">{chapter.title || "Sem título"}</span>
                   </Button>
                   <div className="flex shrink-0">
@@ -877,7 +903,7 @@ function Studio() {
             <aside id="studio-chapter-drawer" role="dialog" aria-modal="true" aria-label="Navegação de capítulos" className="h-full w-[min(86vw,340px)] overflow-y-auto border-r border-border bg-card p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
               <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Sua obra</p><h2 className="mt-1 font-serif text-xl font-semibold">Capítulos</h2></div><button type="button" onClick={() => setChapterPanelOpen(false)} className="rounded-full p-2 hover:bg-muted" aria-label="Fechar painel de capítulos"><X className="h-5 w-5" /></button></div>
               <button type="button" onClick={addChapter} className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border px-3 py-2.5 text-sm font-medium hover:bg-muted"><Plus className="h-4 w-4" /> Novo capítulo</button>
-              <div className="grid gap-1">{data.chapters.map((chapter, index) => <div key={chapter.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1"><Button variant={chapter.id === activeChapter?.id ? "secondary" : "ghost"} onClick={() => { setActiveChapterId(chapter.id); setChapterPanelOpen(false); }} className="h-auto min-w-0 justify-start whitespace-normal px-3 py-3 text-left"><span className="mr-2 text-xs text-muted-foreground">{String(index + 1).padStart(2, "0")}</span><span className="min-w-0 break-words">{chapter.title || "Sem título"}</span></Button><div className="flex"><Button variant="ghost" size="icon" className="h-8 w-7" aria-label="Mover capítulo para cima" disabled={index === 0} onClick={() => updateWork({ chapters: moveChapter(data.chapters, chapter.id, -1) })}><ArrowUp /></Button><Button variant="ghost" size="icon" className="h-8 w-7" aria-label="Mover capítulo para baixo" disabled={index === data.chapters.length - 1} onClick={() => updateWork({ chapters: moveChapter(data.chapters, chapter.id, 1) })}><ArrowDown /></Button></div></div>)}</div>
+              <div className="grid gap-1">{data.chapters.map((chapter, index) => <div key={chapter.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1"><Button variant={chapter.id === activeChapter?.id ? "secondary" : "ghost"} onClick={() => openChapter(chapter.id)} className="h-auto min-w-0 justify-start whitespace-normal px-3 py-3 text-left"><span className="mr-2 text-xs text-muted-foreground">{String(index + 1).padStart(2, "0")}</span><span className="min-w-0 break-words">{chapter.title || "Sem título"}</span></Button><div className="flex"><Button variant="ghost" size="icon" className="h-8 w-7" aria-label="Mover capítulo para cima" disabled={index === 0} onClick={() => updateWork({ chapters: moveChapter(data.chapters, chapter.id, -1) })}><ArrowUp /></Button><Button variant="ghost" size="icon" className="h-8 w-7" aria-label="Mover capítulo para baixo" disabled={index === data.chapters.length - 1} onClick={() => updateWork({ chapters: moveChapter(data.chapters, chapter.id, 1) })}><ArrowDown /></Button></div></div>)}</div>
             </aside>
           </div>}
         </div>
