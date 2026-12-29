@@ -7,6 +7,9 @@ describe("produção autônoma de livros", () => {
     const guidance = bookWorkflowGuidance("escritor", "criar_obra", "Cria um romance inteiro.");
     expect(guidance).toContain("EXECUTE, NÃO APENAS PLANEJE");
     expect(guidance).toContain("ESCREVA EM ENTREGAS SEQUENCIAIS");
+    expect(guidance).toContain("CHECKPOINT DE PRODUÇÃO");
+    expect(guidance).toContain("RETOMADA SEM RECOMEÇAR");
+    expect(guidance).toContain("PERSISTÊNCIA HONESTA");
   });
 
   it("não força o fluxo de livro em uma conversa comum", () => {
