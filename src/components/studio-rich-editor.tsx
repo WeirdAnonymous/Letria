@@ -8,7 +8,7 @@ type Props = {
   onChange: (value: { html: string; text: string }) => void;
 };
 
-const allowedTags = new Set(["P", "BR", "STRONG", "B", "EM", "I", "U", "H1", "H2", "H3", "UL", "OL", "LI", "BLOCKQUOTE", "SPAN", "DIV"]);
+const allowedTags = new Set(["P", "BR", "STRONG", "B", "EM", "I", "U", "H1", "H2", "H3", "UL", "OL", "LI", "BLOCKQUOTE", "SPAN", "DIV", "FONT"]);
 export function sanitizeStudioHtml(input: string) {
   if (typeof DOMParser === "undefined") return input;
   const doc = new DOMParser().parseFromString(input, "text/html");
@@ -16,6 +16,17 @@ export function sanitizeStudioHtml(input: string) {
     [...node.childNodes].forEach((child) => {
       if (child.nodeType === Node.ELEMENT_NODE) {
         const element = child as HTMLElement;
+        if (element.tagName === "FONT") {
+          const span = doc.createElement("span");
+          const face = element.getAttribute("face");
+          const size = element.getAttribute("size");
+          if (face) span.style.fontFamily = face;
+          if (size) span.style.fontSize = ({ "1": "0.75rem", "2": "0.875rem", "3": "1rem", "4": "1.125rem", "5": "1.5rem", "6": "1.875rem", "7": "2.25rem" } as Record<string, string>)[size] || "1rem";
+          span.innerHTML = element.innerHTML;
+          element.replaceWith(span);
+          clean(span);
+          return;
+        }
         if (!allowedTags.has(element.tagName)) {
           element.replaceWith(...[...element.childNodes]);
           return;
@@ -71,13 +82,13 @@ export function StudioRichEditor({ chapterId, html, plainText, onChange }: Props
 
   return <div className="studio-rich-editor overflow-hidden rounded-xl border border-border bg-background">
     <div className="flex flex-wrap items-center gap-1 border-b border-border bg-muted/50 p-2">
-      <select aria-label="Estilo do parágrafo" defaultValue="P" onMouseDown={(event) => event.preventDefault()} onChange={(event) => block(event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-sm">
+      <select aria-label="Estilo do parágrafo" defaultValue="P" onChange={(event) => block(event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-sm">
         <option value="P">Texto normal</option><option value="H1">Título</option><option value="H2">Subtítulo</option><option value="H3">Título menor</option><option value="BLOCKQUOTE">Citação</option>
       </select>
-      <select aria-label="Fonte" defaultValue="Georgia" onMouseDown={(event) => event.preventDefault()} onChange={(event) => command("fontName", event.target.value)} className="h-9 max-w-36 rounded-lg border border-border bg-card px-2 text-sm">
+      <select aria-label="Fonte" defaultValue="Georgia" onChange={(event) => command("fontName", event.target.value)} className="h-9 max-w-36 rounded-lg border border-border bg-card px-2 text-sm">
         <option value="Georgia">Georgia</option><option value="Times New Roman">Times New Roman</option><option value="Arial">Arial</option><option value="Verdana">Verdana</option>
       </select>
-      <select aria-label="Tamanho da fonte" defaultValue="3" onMouseDown={(event) => event.preventDefault()} onChange={(event) => command("fontSize", event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-sm">
+      <select aria-label="Tamanho da fonte" defaultValue="3" onChange={(event) => command("fontSize", event.target.value)} className="h-9 rounded-lg border border-border bg-card px-2 text-sm">
         <option value="2">Pequeno</option><option value="3">Normal</option><option value="4">Grande</option><option value="5">Maior</option><option value="6">Muito grande</option>
       </select>
       <span className="mx-1 h-6 w-px bg-border" />
