@@ -729,7 +729,7 @@ function Studio() {
             ))}
             <button type="button" onClick={addChapter} className="shrink-0 rounded-lg px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Abrir novo capítulo" title="Novo capítulo"><Plus className="h-4 w-4" /></button>
           </div>}
-          {!readingMode && <div className="grid min-w-0 gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+          <div className={readingMode ? "mx-auto min-w-0 max-w-3xl" : "grid min-w-0 gap-4 lg:grid-cols-[250px_minmax(0,1fr)]"}>
           <aside className="hidden rounded-2xl border border-border bg-card p-3 shadow-sm lg:block">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-semibold">Capítulos</h2>
@@ -872,7 +872,7 @@ function Studio() {
               )}
             </div>}
           </section>
-          </div>}
+          </div>
           {chapterPanelOpen && !readingMode && <div className="fixed inset-0 z-[80] bg-black/40 lg:hidden" role="presentation" onClick={() => setChapterPanelOpen(false)}>
             <aside id="studio-chapter-drawer" role="dialog" aria-modal="true" aria-label="Navegação de capítulos" className="h-full w-[min(86vw,340px)] overflow-y-auto border-r border-border bg-card p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
               <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Sua obra</p><h2 className="mt-1 font-serif text-xl font-semibold">Capítulos</h2></div><button type="button" onClick={() => setChapterPanelOpen(false)} className="rounded-full p-2 hover:bg-muted" aria-label="Fechar painel de capítulos"><X className="h-5 w-5" /></button></div>
