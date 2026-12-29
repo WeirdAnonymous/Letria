@@ -1140,3 +1140,37 @@
   .studio-nav-mobile .studio-mode-description { font-size: .7rem; }
   .studio-nav-mobile .studio-nav-escape { margin-top: .4rem; }
 }
+
+
+/* Editor de manuscrito com formatação persistente */
+@layer components {
+  .studio-rich-editor .manuscript-editor {
+    min-height: min(68vh, 58rem);
+    max-height: none;
+    overflow-y: auto;
+    padding: clamp(1rem, 2.5vw, 2.25rem);
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-size: 1.08rem;
+    line-height: 1.9;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .studio-rich-editor .manuscript-editor p { margin: 0 0 1em; }
+  .studio-rich-editor .manuscript-editor h1 { margin: 1.1em 0 .55em; font-size: 2rem; font-weight: 700; line-height: 1.2; }
+  .studio-rich-editor .manuscript-editor h2 { margin: 1em 0 .5em; font-size: 1.55rem; font-weight: 650; line-height: 1.25; }
+  .studio-rich-editor .manuscript-editor h3 { margin: .9em 0 .45em; font-size: 1.25rem; font-weight: 650; }
+  .studio-rich-editor .manuscript-editor blockquote { margin: 1rem 0; border-left: 3px solid var(--primary); padding-left: 1rem; color: var(--muted-foreground); }
+  .studio-rich-editor .manuscript-editor ul,
+  .studio-rich-editor .manuscript-editor ol { margin: .75rem 0; padding-left: 1.75rem; }
+  .studio-rich-editor .manuscript-editor ul { list-style: disc; }
+  .studio-rich-editor .manuscript-editor ol { list-style: decimal; }
+  .studio-rich-editor .manuscript-editor:empty::before { content: attr(data-placeholder); color: var(--muted-foreground); pointer-events: none; }
+  .studio-reading-content p { margin: 0 0 1.1em; }
+  .studio-reading-content h1 { margin: 1.2em 0 .6em; font-size: 1.8em; font-weight: 700; }
+  .studio-reading-content h2 { margin: 1.1em 0 .5em; font-size: 1.45em; font-weight: 650; }
+  .studio-reading-content h3 { margin: 1em 0 .5em; font-size: 1.2em; font-weight: 650; }
+  .studio-reading-content blockquote { margin: 1rem 0; border-left: 3px solid var(--primary); padding-left: 1rem; }
+}
+@media (max-width: 640px) {
+  .studio-rich-editor .manuscript-editor { min-height: 55vh; padding: 1rem; font-size: 1rem; }
+}
