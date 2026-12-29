@@ -105,6 +105,7 @@ function Studio() {
   const [searchQuery, setSearchQuery] = useState("");
   const [readingMode, setReadingMode] = useState(false);
   const [chapterPanelOpen, setChapterPanelOpen] = useState(false);
+  const [showWorksLibrary, setShowWorksLibrary] = useState(false);
 
   const data: StudioWork | null = library ? getActiveWork(library) : null;
 
@@ -131,6 +132,7 @@ function Studio() {
       const existing = readStudio();
       const studio = target.work && existing.works.some((w) => w.id === target.work) ? { ...existing, activeWorkId: target.work } : existing;
       setLibrary(studio);
+      setShowWorksLibrary(!target.work);
       const work = getActiveWork(studio);
       const initialChapterId = work.chapters.find((c) => c.id === target.chapter)?.id ?? work.chapters[0]?.id ?? "";
       setActiveChapterId(initialChapterId);
@@ -154,6 +156,7 @@ function Studio() {
     const work = library.works.find((w) => w.id === workId);
     if (!work) return;
     setLibrary({ ...library, activeWorkId: workId });
+    setShowWorksLibrary(false);
     setActiveChapterId(work.chapters[0]?.id ?? "");
     setOpenChapterIds(work.chapters[0]?.id ? [work.chapters[0].id] : []);
     setReview("");
@@ -164,6 +167,7 @@ function Studio() {
   function addWork() {
     if (!library) return;
     const work = createEmptyWork(`Nova obra ${library.works.length + 1}`);
+    setShowWorksLibrary(false);
     setLibrary({
       ...library,
       version: 2,
@@ -173,6 +177,13 @@ function Studio() {
     setActiveChapterId(work.chapters[0]?.id ?? "");
     setOpenChapterIds(work.chapters[0]?.id ? [work.chapters[0].id] : []);
     setNotice("Nova obra criada. Vincule um projeto do Assistente para a memória ficar ligada.");
+  }
+
+  function backToWorksLibrary() {
+    setShowWorksLibrary(true);
+    setChapterPanelOpen(false);
+    setReview("");
+    setSearchQuery("");
   }
 
   function deleteActiveWork() {
@@ -510,6 +521,54 @@ function Studio() {
     );
   }
 
+  if (showWorksLibrary) {
+    return (
+      <main className="mx-auto min-h-[calc(100vh-4rem)] w-full max-w-6xl px-4 py-8 pb-24">
+        <header className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold tracking-wide text-primary">LETRIA · ESTÚDIO</p>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Minhas obras</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Teu espaço para desenvolver histórias, organizar capítulos e trabalhar em cada manuscrito.</p>
+          </div>
+          <button type="button" onClick={addWork} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90">
+            <Plus className="h-4 w-4"/> Criar nova obra
+          </button>
+        </header>
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">{library.works.length} {library.works.length === 1 ? "obra" : "obras"} na tua biblioteca</p>
+        </div>
+        {library.works.length === 0 ? (
+          <section className="rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center">
+            <BookOpen className="mx-auto h-10 w-10 text-muted-foreground"/>
+            <h2 className="mt-4 text-xl font-semibold">Tua próxima história começa aqui</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">Cria uma obra para abrir o editor, adicionar capítulos e desenvolver o universo da história.</p>
+            <button type="button" onClick={addWork} className="mt-5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">Criar minha primeira obra</button>
+          </section>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {library.works.map((work) => (
+              <button key={work.id} type="button" onClick={() => selectWork(work.id)} className="group flex min-h-64 flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md">
+                <div className="relative flex h-36 items-center justify-center overflow-hidden bg-gradient-to-br from-primary/15 via-muted to-secondary/30">
+                  <div className="absolute inset-x-8 top-5 h-px bg-primary/20"/>
+                  <BookOpen className="h-12 w-12 text-primary/70 transition group-hover:scale-105"/>
+                  <span className="absolute bottom-3 right-4 rounded-full bg-background/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Obra</span>
+                </div>
+                <div className="flex flex-1 flex-col p-4">
+                  <h2 className="line-clamp-2 text-lg font-semibold">{work.title || "Sem título"}</h2>
+                  <p className="mt-2 text-xs text-muted-foreground">{work.chapters.length} {work.chapters.length === 1 ? "capítulo" : "capítulos"} · {work.characters.length} {work.characters.length === 1 ? "personagem" : "personagens"}</p>
+                  <div className="mt-auto flex items-center justify-between pt-5 text-xs text-muted-foreground">
+                    <span>Atualizada em {new Date(work.updatedAt).toLocaleDateString("pt-BR")}</span>
+                    <span className="font-semibold text-primary">Abrir obra →</span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </main>
+    );
+  }
+
   if (target.section === "write") return <CreativeDesk mode="write" />;
   if (target.section === "atelier") return <CreativeDesk mode="atelier" />;
   if (target.section === "tools") return <FerramentasWorkspace />;
@@ -518,6 +577,7 @@ function Studio() {
     <main className={`studio-workspace mx-auto min-h-[calc(100vh-4rem)] w-full min-w-0 px-4 py-8 pb-28 transition-all ${readingMode ? "max-w-3xl" : "max-w-6xl"}`}>
       <div className="mb-6 grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
         <div className="min-w-0">
+          <button type="button" onClick={backToWorksLibrary} className="mb-2 inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft className="h-3.5 w-3.5"/> Todas as obras</button>
           <p className="text-sm font-medium text-primary">LETRIA · ESTÚDIO</p>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">Seu espaço de criação</h1>
           <p className="mt-2 text-sm text-muted-foreground">
