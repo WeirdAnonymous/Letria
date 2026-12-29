@@ -55,6 +55,7 @@ import { Button } from "@/components/ui/button";
 import { moveChapter } from "@/lib/creative-transfer";
 import { ArrowDown, ArrowLeft, ArrowUp } from "lucide-react";
 import { CreativeDesk } from "@/components/creative-desk";
+import { StudioRichEditor, sanitizeStudioHtml } from "@/components/studio-rich-editor";
 import { FerramentasWorkspace } from "@/routes/ferramentas";
 
 type Tab = "manuscript" | "scenes" | "characters" | "world" | "timeline" | "map" | "editorial";
@@ -224,7 +225,7 @@ function Studio() {
     setNotice(`Projeto “${project.title}” criado no Assistente e vinculado a esta obra.`);
   }
 
-  function updateChapter(patch: { title?: string; content?: string }) {
+  function updateChapter(patch: { title?: string; content?: string; contentHtml?: string }) {
     if (!activeChapter || !data) return;
     updateWork({
       chapters: data.chapters.map((chapter) =>
@@ -850,11 +851,12 @@ function Studio() {
               className="mb-4 w-full border-b border-border bg-transparent pb-3 text-2xl font-semibold outline-none"
             />}
             {readingMode && <h2 className="mb-8 text-center font-serif text-3xl font-semibold">{activeChapter?.title || "Sem título"}</h2>}
-            {readingMode ? <article className="whitespace-pre-wrap font-serif text-lg leading-[2.05]">{activeChapter?.content || "Este capítulo ainda não tem conteúdo."}</article> : <textarea
-              value={activeChapter?.content ?? ""}
-              onChange={(event) => updateChapter({ content: event.target.value })}
-              placeholder="Comece a escrever aqui..."
-              className="manuscript-editor min-h-[420px] w-full resize-y bg-transparent text-base leading-8 outline-none"
+            {readingMode ? <article className="studio-reading-content font-serif text-lg leading-[2.05]" dangerouslySetInnerHTML={{ __html: activeChapter?.contentHtml ? sanitizeStudioHtml(activeChapter.contentHtml) : (activeChapter?.content ? activeChapter.content.split(/\\n\\s*\\n/).map((paragraph) => `<p>${paragraph.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\\n/g, "<br>")}</p>`).join("") : "<p>Este capítulo ainda não tem conteúdo.</p>") }} /> : <StudioRichEditor
+              key={activeChapter?.id ?? "empty-chapter"}
+              chapterId={activeChapter?.id ?? "empty-chapter"}
+              html={activeChapter?.contentHtml ?? ""}
+              plainText={activeChapter?.content ?? ""}
+              onChange={({ html, text }) => updateChapter({ content: text, contentHtml: html })}
             />}
             {!readingMode && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <span className="text-xs text-muted-foreground">
