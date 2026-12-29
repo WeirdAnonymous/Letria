@@ -10,6 +10,8 @@ import {
   Globe2,
   MessageSquare,
   Network,
+  PanelLeftOpen,
+  X,
   Eye,
   EyeOff,
   Plus,
@@ -101,6 +103,7 @@ function Studio() {
   const [compareChapterId, setCompareChapterId] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [readingMode, setReadingMode] = useState(false);
+  const [chapterPanelOpen, setChapterPanelOpen] = useState(false);
 
   const data: StudioWork | null = library ? getActiveWork(library) : null;
 
@@ -223,6 +226,7 @@ function Studio() {
     };
     updateWork({ chapters: [...data.chapters, chapter] });
     setActiveChapterId(chapter.id);
+    setChapterPanelOpen(false);
     setTab("manuscript");
   }
 
@@ -710,8 +714,23 @@ function Studio() {
       </div>}
 
       {tab === "manuscript" && (
-        <div className={readingMode ? "mx-auto min-w-0 max-w-2xl" : "grid min-w-0 gap-4 lg:grid-cols-[230px_minmax(0,1fr)]"}>
-          {!readingMode && <aside className="rounded-2xl border border-border bg-card p-3">
+        <div className={readingMode ? "mx-auto min-w-0 max-w-3xl" : "min-w-0"}>
+          {!readingMode && <div className="mb-3 flex items-center justify-between gap-3 lg:hidden">
+            <button type="button" onClick={() => setChapterPanelOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium shadow-sm" aria-expanded={chapterPanelOpen} aria-controls="studio-chapter-drawer">
+              <PanelLeftOpen className="h-4 w-4" /> Capítulos
+            </button>
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{activeChapter?.title || "Sem título"}</span>
+          </div>}
+          {!readingMode && <div className="mb-3 flex gap-1 overflow-x-auto border-b border-border pb-2" role="tablist" aria-label="Documentos abertos">
+            {data.chapters.map((chapter, index) => (
+              <button key={chapter.id} type="button" role="tab" aria-selected={chapter.id === activeChapter?.id} onClick={() => setActiveChapterId(chapter.id)} className={`flex max-w-52 shrink-0 items-center gap-2 rounded-t-lg border-b-2 px-3 py-2 text-sm transition-colors ${chapter.id === activeChapter?.id ? "border-primary bg-card font-semibold text-foreground" : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground"}`}>
+                <FileText className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{chapter.title || "Capítulo " + (index + 1)}</span>
+              </button>
+            ))}
+            <button type="button" onClick={addChapter} className="shrink-0 rounded-lg px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Abrir novo capítulo" title="Novo capítulo"><Plus className="h-4 w-4" /></button>
+          </div>}
+          {!readingMode && <div className="grid min-w-0 gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+          <aside className="hidden rounded-2xl border border-border bg-card p-3 shadow-sm lg:block">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-semibold">Capítulos</h2>
               <button
@@ -736,8 +755,8 @@ function Studio() {
                 </div>
               ))}
             </div>
-          </aside>}
-          <section className={readingMode ? "min-w-0 rounded-2xl bg-background px-2 py-8 sm:px-8" : "min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-6"}>
+          </aside>
+          <section className={readingMode ? "min-w-0 rounded-2xl bg-background px-2 py-8 sm:px-8" : "min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-sm"}>
             {!readingMode && <input
               value={activeChapter?.title ?? ""}
               onChange={(event) => updateChapter({ title: event.target.value })}
@@ -853,6 +872,14 @@ function Studio() {
               )}
             </div>}
           </section>
+          </div>}
+          {chapterPanelOpen && !readingMode && <div className="fixed inset-0 z-[80] bg-black/40 lg:hidden" role="presentation" onClick={() => setChapterPanelOpen(false)}>
+            <aside id="studio-chapter-drawer" role="dialog" aria-modal="true" aria-label="Navegação de capítulos" className="h-full w-[min(86vw,340px)] overflow-y-auto border-r border-border bg-card p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+              <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Sua obra</p><h2 className="mt-1 font-serif text-xl font-semibold">Capítulos</h2></div><button type="button" onClick={() => setChapterPanelOpen(false)} className="rounded-full p-2 hover:bg-muted" aria-label="Fechar painel de capítulos"><X className="h-5 w-5" /></button></div>
+              <button type="button" onClick={addChapter} className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border px-3 py-2.5 text-sm font-medium hover:bg-muted"><Plus className="h-4 w-4" /> Novo capítulo</button>
+              <div className="grid gap-1">{data.chapters.map((chapter, index) => <div key={chapter.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1"><Button variant={chapter.id === activeChapter?.id ? "secondary" : "ghost"} onClick={() => { setActiveChapterId(chapter.id); setChapterPanelOpen(false); }} className="h-auto min-w-0 justify-start whitespace-normal px-3 py-3 text-left"><span className="mr-2 text-xs text-muted-foreground">{String(index + 1).padStart(2, "0")}</span><span className="min-w-0 break-words">{chapter.title || "Sem título"}</span></Button><div className="flex"><Button variant="ghost" size="icon" className="h-8 w-7" aria-label="Mover capítulo para cima" disabled={index === 0} onClick={() => updateWork({ chapters: moveChapter(data.chapters, chapter.id, -1) })}><ArrowUp /></Button><Button variant="ghost" size="icon" className="h-8 w-7" aria-label="Mover capítulo para baixo" disabled={index === data.chapters.length - 1} onClick={() => updateWork({ chapters: moveChapter(data.chapters, chapter.id, 1) })}><ArrowDown /></Button></div></div>)}</div>
+            </aside>
+          </div>}
         </div>
       )}
 
