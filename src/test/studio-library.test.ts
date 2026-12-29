@@ -92,4 +92,15 @@ describe("Biblioteca integrada ao Estúdio", () => {
     expect(context).not.toContain("Outra obra");
     expect(context).not.toContain("Removida");
   });
+  it("reconhece nomes acentuados e termos completos sem confundir pedaços de palavras", () => {
+    const library = createEmptyLibrary();
+    const work = library.works[0]!;
+    work.characters = [
+      { id: "c1", name: "João", age: "", role: "", appearance: "", personality: "", description: "", relationships: "", secrets: "" },
+      { id: "c2", name: "Ana Clara", age: "", role: "", appearance: "", personality: "", description: "Acompanha a investigação", relationships: "", secrets: "" },
+    ];
+    const context = buildStudioContextForChat(work, "O que João e Ana Clara fazem?");
+    expect(context).toContain("João");
+    expect(context).toContain("Ana Clara");
+  });
 });
