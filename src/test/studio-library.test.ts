@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildLibraryContext,
+  buildStudioContextForChat,
   createEmptyLibrary,
   mergeStudioLibraries,
   normalizeStudioLibrary,
@@ -39,6 +40,22 @@ describe("Biblioteca integrada ao Estúdio", () => {
     const local = { ...base, libraryItems: [reference] };
     const cloud = { ...base, libraryItems: [] };
     expect(mergeStudioLibraries(local, cloud).libraryItems).toContainEqual(reference);
+  });
+
+  it("leva fichas, cronologia, cenas e capítulos do Estúdio para o chat da Lia", () => {
+    const library = createEmptyLibrary();
+    const work = library.works[0]!;
+    work.title = "Romance de teste";
+    work.characters.push({ id: "c1", name: "Ana", age: "19", role: "Protagonista", appearance: "Cabelos escuros", personality: "Observadora", description: "Investigadora", relationships: "Irmã de Rui", secrets: "Conhece a carta" });
+    work.timeline.push({ id: "t1", date: "Dia 1", title: "A carta chega", description: "Ana recebe a carta" });
+    work.scenes.push({ id: "s1", title: "A estação", summary: "Ana encontra Rui", chapterId: "chapter-first", characters: "Ana, Rui", notes: "Chove" });
+    work.chapters.push({ id: "ch2", title: "A carta", content: "Ana abre a carta e descobre a mensagem escondida." });
+    const context = buildStudioContextForChat(work, "O que Ana descobre na carta?");
+    expect(context).toContain("PERSONAGENS CADASTRADOS");
+    expect(context).toContain("Idade: 19");
+    expect(context).toContain("CRONOLOGIA CADASTRADA");
+    expect(context).toContain("A estação");
+    expect(context).toContain("Ana abre a carta");
   });
 
   it("usa somente materiais associados à obra solicitada", () => {
