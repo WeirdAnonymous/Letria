@@ -1060,3 +1060,83 @@
 @media (prefers-reduced-motion: reduce) {
   .surface-card:hover, .dashboard-project-card:hover, .dashboard-tool-card:hover, .dashboard-suggestion-card:hover { transform: none; }
 }
+
+
+/* Navegação contextual do Estúdio: modos da obra e ações globais */
+@layer components {
+  .studio-nav {
+    display: flex;
+    min-height: 100%;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+  .studio-nav-main {
+    display: grid;
+    gap: .32rem;
+  }
+  .studio-nav-main .nav-group-label {
+    margin: 0 0 .55rem .8rem;
+  }
+  .studio-mode-link {
+    min-height: 3.15rem;
+    border: 1px solid transparent;
+    border-radius: .85rem;
+    padding-inline: .9rem;
+    color: color-mix(in oklab, var(--foreground) 76%, var(--muted-foreground));
+    background: transparent;
+    transition: background .18s ease, border-color .18s ease, color .18s ease;
+  }
+  .studio-mode-link:not(.nav-link-active):hover {
+    background: color-mix(in oklab, var(--card) 62%, transparent);
+    border-color: color-mix(in oklab, var(--border) 75%, transparent);
+    color: var(--foreground);
+  }
+  .studio-mode-link.nav-link-active {
+    border-color: color-mix(in oklab, var(--primary) 25%, var(--border));
+    background: color-mix(in oklab, var(--primary) 11%, var(--card));
+    color: var(--foreground);
+    box-shadow: inset 2px 0 color-mix(in oklab, var(--primary) 75%, white);
+  }
+  .studio-mode-description {
+    display: block;
+    margin-top: .1rem;
+    color: var(--muted-foreground);
+    font-size: .69rem;
+    font-weight: 400;
+    line-height: 1.2;
+  }
+  .studio-nav-escape {
+    display: grid;
+    gap: .35rem;
+    margin-top: auto;
+    border-top: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+    padding-top: .9rem;
+  }
+  .studio-exit-link,
+  .studio-lia-link {
+    display: flex;
+    min-height: 2.65rem;
+    align-items: center;
+    gap: .7rem;
+    border-radius: .75rem;
+    padding: .55rem .8rem;
+    color: var(--muted-foreground);
+    font-size: .84rem;
+    transition: background .18s ease, color .18s ease;
+  }
+  .studio-exit-link:hover,
+  .studio-lia-link:hover {
+    background: color-mix(in oklab, var(--card) 70%, transparent);
+    color: var(--foreground);
+  }
+  .studio-lia-link { color: color-mix(in oklab, var(--primary) 76%, var(--foreground)); }
+  .studio-nav-mobile { min-height: 0; gap: 1rem; }
+  .studio-nav-mobile .studio-nav-main { gap: .28rem; }
+  .studio-nav-mobile .studio-mode-link {
+    min-height: 3.45rem;
+    border-radius: .85rem;
+    padding-inline: .9rem;
+  }
+  .studio-nav-mobile .studio-mode-description { font-size: .7rem; }
+  .studio-nav-mobile .studio-nav-escape { margin-top: .4rem; }
+}
