@@ -84,7 +84,7 @@ export const Route = createFileRoute("/estudio")({
 });
 
 function slugifyWorkTitle(title: string) {
-  return title.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "obra-sem-titulo";
+  return title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "obra-sem-titulo";
 }
 
 function patchCharacter(
