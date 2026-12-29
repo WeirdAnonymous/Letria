@@ -84,12 +84,14 @@ export function StudioRichEditor({ chapterId, html, plainText, onChange }: Props
   }, [chapterId, html, plainText]);
 
   function command(name: string, value?: string) {
+    restoreSelection();
     editor.current?.focus();
     document.execCommand("styleWithCSS", false, "true");
     document.execCommand(name, false, value);
     if (editor.current) {
       const safe = sanitizeStudioHtml(editor.current.innerHTML);
       onChange({ html: safe, text: plainFromHtml(safe) });
+      rememberSelection();
     }
   }
   function block(tag: string) { command("formatBlock", tag); }
