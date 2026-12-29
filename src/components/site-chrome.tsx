@@ -2,8 +2,8 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   BookOpen, Menu, Moon, PenLine, Sparkles, Sun, X,
-  Library, Search, Palette, FilePenLine, House, Wrench, Gem,
-  PanelLeftClose, PanelLeftOpen,
+  Library, Search, House, Wrench, Gem,
+  PanelLeftClose, PanelLeftOpen, ArrowLeft,
 } from "lucide-react";
 import liaAvatar from "@/assets/lia-avatar.jpg";
 import { Button } from "@/components/ui/button";
@@ -45,11 +45,9 @@ function ThemeToggle() {
 
 const navigation = [
   { to: "/inicio" as const, label: "Início", icon: House, group: "workspace" },
-  { to: "/estudio" as const, label: "Meus projetos", icon: BookOpen, group: "workspace" },
+  { to: "/estudio" as const, label: "Estúdio", icon: BookOpen, group: "workspace" },
   { to: "/assistente" as const, label: "Lia", icon: Sparkles, group: "create" },
-  { to: "/write" as const, label: "Write", icon: FilePenLine, group: "create" },
   { to: "/biblioteca" as const, label: "Biblioteca", icon: Library, group: "organize" },
-  { to: "/atelie" as const, label: "Ateliê", icon: Palette, group: "organize" },
   { to: "/ferramentas" as const, label: "Ferramentas", icon: Wrench, group: "organize" },
   { to: "/busca" as const, label: "Busca", icon: Search, group: "other" },
   { to: "/planos" as const, label: "Planos", icon: Gem, group: "other" },
@@ -79,7 +77,22 @@ export function SiteHeader() {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, [navigate]);
 
-  const links = (mobile = false) => groups.map((group) => (
+  const links = (mobile = false) => pathname.startsWith("/estudio") ? (
+    <div className={`studio-nav ${mobile ? "studio-nav-mobile" : ""}`}>
+      <div className="studio-nav-main">
+        <p className="nav-group-label">SUA OBRA</p>
+        <Link to="/estudio" search={{}} className="nav-link studio-mode-link nav-link-active">
+          <BookOpen className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8}/>
+          <span className="min-w-0 flex-1"><span className="block">Manuscrito</span><span className="studio-mode-description">Capítulos e estrutura</span></span>
+          <span className="nav-active-indicator"/>
+        </Link>
+
+      </div>
+      <div className="studio-nav-escape">
+        <Link to="/inicio" className="studio-exit-link"><ArrowLeft className="h-4 w-4 shrink-0"/><span>Sair do Estúdio</span></Link>
+      </div>
+    </div>
+  ) : groups.map((group) => (
     <div key={group.id} className="nav-group">
       <p className="nav-group-label">{group.label}</p>
       {navigation.filter((item) => item.group === group.id).map(({ to, label, icon: Icon }) => {

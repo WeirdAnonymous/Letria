@@ -77,4 +77,32 @@ describe("memória em camadas", () => {
     expect(out).toContain("Ana");
     expect(out).not.toContain("Bruno");
   });
+
+  it("dá prioridade a termos raros e nomes presentes no conteúdo dos blocos", () => {
+    const memory = [
+      "Visão geral: a cidade tem ruas antigas e vários bairros.",
+      "Hana Tachibana: conhece o segredo da família e protege a protagonista.",
+      "Rotina: a protagonista trabalha durante a semana.",
+    ].join("\n\n");
+    const out = selectRelevant(memory, "O que Hana Tachibana sabe sobre o segredo?", 110);
+    expect(out).toContain("Hana Tachibana");
+    expect(out).toContain("segredo da família");
+    expect(out).not.toContain("Rotina");
+  });
+
+  it("mantém a ordem original dos trechos selecionados", () => {
+    const memory = [
+      "Kaito: lidera o grupo.",
+      "Azumi: conhece o segredo.",
+      "Kaito e Azumi: compartilham uma história antiga.",
+    ].join("\n\n");
+    const out = selectRelevant(memory, "Kaito Azumi segredo", 120);
+    expect(out.indexOf("Kaito:")).toBeLessThan(out.indexOf("Azumi:"));
+  });
+
+  it("não devolve memória vazia quando um único bloco ultrapassa o orçamento", () => {
+    const out = selectRelevant("Hana: " + "x".repeat(200), "Hana", 40);
+    expect(out).toContain("Hana");
+    expect(out.length).toBeLessThanOrEqual(40);
+  });
 });

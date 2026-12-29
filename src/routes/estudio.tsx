@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   BookOpen,
   Clapperboard,
@@ -10,6 +10,8 @@ import {
   Globe2,
   MessageSquare,
   Network,
+  PanelLeftOpen,
+  X,
   Eye,
   EyeOff,
   Plus,
@@ -51,15 +53,19 @@ import { LetriaClientError, streamLetria } from "@/lib/stream-letria";
 import { BookPreview } from "@/components/book-preview";
 import { Button } from "@/components/ui/button";
 import { moveChapter } from "@/lib/creative-transfer";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp } from "lucide-react";
+import { CreativeDesk } from "@/components/creative-desk";
+import { StudioRichEditor, sanitizeStudioHtml } from "@/components/studio-rich-editor";
+import { FerramentasWorkspace } from "@/routes/ferramentas";
 
 type Tab = "manuscript" | "scenes" | "characters" | "world" | "timeline" | "map" | "editorial";
 
 export const Route = createFileRoute("/estudio")({
-  validateSearch: (s: Record<string, unknown>): { work?: string; chapter?: string; kind?: string } => ({
+  validateSearch: (s: Record<string, unknown>): { work?: string; chapter?: string; kind?: string; section?: string } => ({
     ...(typeof s["work"] === "string" ? { work: s["work"] } : {}),
     ...(typeof s["chapter"] === "string" ? { chapter: s["chapter"] } : {}),
     ...(typeof s["kind"] === "string" ? { kind: s["kind"] } : {}),
+    ...(typeof s["section"] === "string" ? { section: s["section"] } : {}),
   }),
   head: () => ({
     meta: [
@@ -77,6 +83,10 @@ export const Route = createFileRoute("/estudio")({
   component: Studio,
 });
 
+function slugifyWorkTitle(title: string) {
+  return title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "obra-sem-titulo";
+}
+
 function patchCharacter(
   list: StudioCharacter[],
   id: string,
@@ -85,11 +95,13 @@ function patchCharacter(
   return list.map((item) => (item.id === id ? { ...item, ...patch } : item));
 }
 
-function Studio() {
-  const target = Route.useSearch();
+export function Studio({ initialSlug }: { initialSlug?: string } = {}) {
+  const target = useSearch({ strict: false }) as { work?: string; chapter?: string; kind?: string; section?: string };
+  const navigate = useNavigate();
   const [library, setLibrary] = useState<StudioLibrary | null>(null);
   const [chatProjects, setChatProjects] = useState<{ id: string; title: string }[]>([]);
   const [activeChapterId, setActiveChapterId] = useState("");
+  const [openChapterIds, setOpenChapterIds] = useState<string[]>([]);
   const [tab, setTab] = useState<Tab>("manuscript");
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
@@ -98,6 +110,8 @@ function Studio() {
   const [compareChapterId, setCompareChapterId] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [readingMode, setReadingMode] = useState(false);
+  const [chapterPanelOpen, setChapterPanelOpen] = useState(false);
+  const [showWorksLibrary, setShowWorksLibrary] = useState(false);
 
   const data: StudioWork | null = library ? getActiveWork(library) : null;
 
@@ -122,10 +136,15 @@ function Studio() {
       await hydrateLocalData();
       if (cancelled) return;
       const existing = readStudio();
-      const studio = target.work && existing.works.some((w) => w.id === target.work) ? { ...existing, activeWorkId: target.work } : existing;
+      const slugWork = initialSlug ? existing.works.find((w) => slugifyWorkTitle(w.title) === initialSlug) : undefined;
+      const requestedWorkId = target.work || slugWork?.id;
+      const studio = requestedWorkId && existing.works.some((w) => w.id === requestedWorkId) ? { ...existing, activeWorkId: requestedWorkId } : existing;
       setLibrary(studio);
+      setShowWorksLibrary(!requestedWorkId);
       const work = getActiveWork(studio);
-      setActiveChapterId(work.chapters.find((c) => c.id === target.chapter)?.id ?? work.chapters[0]?.id ?? "");
+      const initialChapterId = work.chapters.find((c) => c.id === target.chapter)?.id ?? work.chapters[0]?.id ?? "";
+      setActiveChapterId(initialChapterId);
+      setOpenChapterIds(initialChapterId ? [initialChapterId] : []);
       setTab(target.kind === "Personagem" ? "characters" : target.kind === "Universo" ? "world" : target.kind === "Cronologia" ? "timeline" : target.kind === "Cena" ? "scenes" : "manuscript");
       setChatProjects(readProjects().map((p) => ({ id: p.id, title: p.title })));
       setHydrated(true);
@@ -133,27 +152,36 @@ function Studio() {
     return () => {
       cancelled = true;
     };
-  }, [target.work, target.chapter, target.kind]);
+  }, [target.work, target.chapter, target.kind, initialSlug]);
 
   useEffect(() => {
     if (!hydrated || !library) return;
     writeStudio(library);
   }, [library, hydrated]);
 
+  function navigateToWork(work: StudioWork) {
+    const slug = slugifyWorkTitle(work.title);
+    void navigate({ to: `/estudio/${slug}` as never, search: { work: work.id } as never });
+  }
+
   function selectWork(workId: string) {
     if (!library) return;
     const work = library.works.find((w) => w.id === workId);
     if (!work) return;
     setLibrary({ ...library, activeWorkId: workId });
+    setShowWorksLibrary(false);
     setActiveChapterId(work.chapters[0]?.id ?? "");
+    setOpenChapterIds(work.chapters[0]?.id ? [work.chapters[0].id] : []);
     setReview("");
     setCompareChapterId("");
     setTab("manuscript");
+    navigateToWork(work);
   }
 
   function addWork() {
     if (!library) return;
     const work = createEmptyWork(`Nova obra ${library.works.length + 1}`);
+    setShowWorksLibrary(false);
     setLibrary({
       ...library,
       version: 2,
@@ -161,7 +189,17 @@ function Studio() {
       activeWorkId: work.id,
     });
     setActiveChapterId(work.chapters[0]?.id ?? "");
+    setOpenChapterIds(work.chapters[0]?.id ? [work.chapters[0].id] : []);
     setNotice("Nova obra criada. Vincule um projeto do Assistente para a memória ficar ligada.");
+    navigateToWork(work);
+  }
+
+  function backToWorksLibrary() {
+    void navigate({ to: "/estudio" });
+    setShowWorksLibrary(true);
+    setChapterPanelOpen(false);
+    setReview("");
+    setSearchQuery("");
   }
 
   function deleteActiveWork() {
@@ -202,12 +240,29 @@ function Studio() {
     setNotice(`Projeto “${project.title}” criado no Assistente e vinculado a esta obra.`);
   }
 
-  function updateChapter(patch: { title?: string; content?: string }) {
+  function updateChapter(patch: { title?: string; content?: string; contentHtml?: string }) {
     if (!activeChapter || !data) return;
     updateWork({
       chapters: data.chapters.map((chapter) =>
         chapter.id === activeChapter.id ? { ...chapter, ...patch } : chapter,
       ),
+    });
+  }
+
+  function openChapter(chapterId: string) {
+    setActiveChapterId(chapterId);
+    setOpenChapterIds((current) => current.includes(chapterId) ? current : [...current, chapterId]);
+    setChapterPanelOpen(false);
+    setTab("manuscript");
+  }
+
+  function closeChapterTab(chapterId: string) {
+    setOpenChapterIds((current) => {
+      const next = current.filter((id) => id !== chapterId);
+      if (activeChapterId === chapterId) {
+        setActiveChapterId(next[next.length - 1] ?? data?.chapters[0]?.id ?? "");
+      }
+      return next;
     });
   }
 
@@ -220,6 +275,8 @@ function Studio() {
     };
     updateWork({ chapters: [...data.chapters, chapter] });
     setActiveChapterId(chapter.id);
+    setOpenChapterIds((current) => current.includes(chapter.id) ? current : [...current, chapter.id]);
+    setChapterPanelOpen(false);
     setTab("manuscript");
   }
 
@@ -480,16 +537,66 @@ function Studio() {
     );
   }
 
+  if (showWorksLibrary) {
+    return (
+      <main className="mx-auto min-h-[calc(100vh-4rem)] w-full max-w-6xl px-4 py-8 pb-24">
+        <header className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold tracking-wide text-primary">LETRIA · ESTÚDIO</p>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Minhas obras</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Teu espaço para desenvolver histórias, organizar capítulos e trabalhar em cada manuscrito.</p>
+          </div>
+          <button type="button" onClick={addWork} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-sm hover:opacity-90">
+            <Plus className="h-4 w-4"/> Criar nova obra
+          </button>
+        </header>
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">{library.works.length} {library.works.length === 1 ? "obra" : "obras"} na tua biblioteca</p>
+        </div>
+        {library.works.length === 0 ? (
+          <section className="rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center">
+            <BookOpen className="mx-auto h-10 w-10 text-muted-foreground"/>
+            <h2 className="mt-4 text-xl font-semibold">Tua próxima história começa aqui</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">Cria uma obra para abrir o editor, adicionar capítulos e desenvolver o universo da história.</p>
+            <button type="button" onClick={addWork} className="mt-5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground">Criar minha primeira obra</button>
+          </section>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {library.works.map((work) => (
+              <button key={work.id} type="button" onClick={() => selectWork(work.id)} className="group flex min-h-64 flex-col overflow-hidden rounded-2xl border border-border bg-card text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md">
+                <div className="relative flex h-36 items-center justify-center overflow-hidden bg-gradient-to-br from-primary/15 via-muted to-secondary/30">
+                  <div className="absolute inset-x-8 top-5 h-px bg-primary/20"/>
+                  <BookOpen className="h-12 w-12 text-primary/70 transition group-hover:scale-105"/>
+                  <span className="absolute bottom-3 right-4 rounded-full bg-background/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Obra</span>
+                </div>
+                <div className="flex flex-1 flex-col p-4">
+                  <h2 className="line-clamp-2 text-lg font-semibold">{work.title || "Sem título"}</h2>
+                  <p className="mt-2 text-xs text-muted-foreground">{work.chapters.length} {work.chapters.length === 1 ? "capítulo" : "capítulos"} · {work.characters.length} {work.characters.length === 1 ? "personagem" : "personagens"}</p>
+                  <div className="mt-auto flex items-center justify-between pt-5 text-xs text-muted-foreground">
+                    <span>Atualizada em {new Date(work.updatedAt).toLocaleDateString("pt-BR")}</span>
+                    <span className="font-semibold text-primary">Abrir obra →</span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </main>
+    );
+  }
+
+  if (target.section === "write") return <CreativeDesk mode="write" />;
+  if (target.section === "atelier") return <CreativeDesk mode="atelier" />;
+  if (target.section === "tools") return <FerramentasWorkspace />;
+
   return (
     <main className={`studio-workspace mx-auto min-h-[calc(100vh-4rem)] w-full min-w-0 px-4 py-8 pb-28 transition-all ${readingMode ? "max-w-3xl" : "max-w-6xl"}`}>
       <div className="mb-6 grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-primary">LETRIA · ESTÚDIO</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">Seu espaço de criação</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Manuscrito, personagens, universo e cronologia — salvos neste aparelho.
-            A sincronização depende de conta e serviço de nuvem configurados.
-          </p>
+          <button type="button" onClick={backToWorksLibrary} className="mb-2 inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-foreground"><ArrowLeft className="h-3.5 w-3.5"/> Todas as obras</button>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Estúdio · Manuscrito</p>
+          <h1 className="mt-1 truncate font-serif text-3xl font-semibold tracking-tight">{data.title || "Obra sem título"}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Teu espaço de escrita.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setReadingMode((value) => !value)} className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-2 text-sm hover:bg-muted" title="Alternar modo de leitura">{readingMode ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}{readingMode ? "Sair da leitura" : "Modo leitura"}</button>
@@ -608,78 +715,16 @@ function Studio() {
         )}
       </div>
 
-      <div className="mb-4 rounded-2xl border border-border bg-card p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-[12rem] flex-1 text-xs text-muted-foreground">
-            OBRA ATIVA
-            <select
-              value={library.activeWorkId}
-              onChange={(event) => selectWork(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
-            >
-              {library.works.map((work) => (
-                <option key={work.id} value={work.id}>
-                  {work.title || "Sem título"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={addWork}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-medium hover:bg-muted"
-          >
-            <Plus className="h-3.5 w-3.5" /> Nova obra
-          </button>
-          <button
-            type="button"
-            onClick={deleteActiveWork}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-destructive"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Excluir obra
-          </button>
-        </div>
-        <div className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="min-w-[12rem] flex-1 text-xs text-muted-foreground">
-            PROJETO DO ASSISTENTE (MEMÓRIA)
-            <select
-              value={data.linkedProjectId ?? ""}
-              onChange={(event) => linkProject(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
-            >
-              <option value="">Sem vínculo</option>
-              {chatProjects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={createAndLinkProject}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-medium hover:bg-muted"
-          >
-            Criar projeto e vincular
-          </button>
-        </div>
-      </div>
-
-      <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center">
-        <label className="min-w-0 flex-1">
-          <span className="mb-1 block text-xs font-medium text-muted-foreground">
-            TÍTULO DA OBRA
-          </span>
-          <input
-            value={data.title}
-            onChange={(event) => updateWork({ title: event.target.value })}
-            className="w-full bg-transparent text-xl font-semibold outline-none"
-            placeholder="Dê um nome à sua história"
-          />
-        </label>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Save className="h-4 w-4 shrink-0" /> Salvamento automático neste aparelho
-        </div>
+      <div className="mb-5 flex items-center justify-between gap-3 border-b border-border pb-3">
+        <input
+          aria-label="Nome da obra"
+          value={data.title}
+          onChange={(event) => updateWork({ title: event.target.value })}
+          onBlur={() => data && navigateToWork(data)}
+          className="min-w-0 flex-1 bg-transparent font-serif text-xl font-semibold outline-none"
+          placeholder="Dê um nome à sua história"
+        />
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"><Save className="h-3.5 w-3.5"/> Salvo localmente</span>
       </div>
 
       {notice && (
@@ -703,8 +748,26 @@ function Studio() {
       </div>}
 
       {tab === "manuscript" && (
-        <div className={readingMode ? "mx-auto min-w-0 max-w-2xl" : "grid min-w-0 gap-4 lg:grid-cols-[230px_minmax(0,1fr)]"}>
-          {!readingMode && <aside className="rounded-2xl border border-border bg-card p-3">
+        <div className={readingMode ? "mx-auto min-w-0 max-w-3xl" : "min-w-0"}>
+          {!readingMode && <div className="mb-3 flex items-center justify-between gap-3 lg:hidden">
+            <button type="button" onClick={() => setChapterPanelOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium shadow-sm" aria-expanded={chapterPanelOpen} aria-controls="studio-chapter-drawer">
+              <PanelLeftOpen className="h-4 w-4" /> Capítulos
+            </button>
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{activeChapter?.title || "Sem título"}</span>
+          </div>}
+          {!readingMode && <div className="mb-3 flex gap-1 overflow-x-auto border-b border-border pb-2" role="tablist" aria-label="Documentos abertos">
+            {openChapterIds.map((chapterId) => {
+              const chapter = data.chapters.find((item) => item.id === chapterId);
+              if (!chapter) return null;
+              return <div key={chapter.id} className={`flex max-w-56 shrink-0 items-center gap-1 rounded-t-lg border-b-2 px-2 ${chapter.id === activeChapter?.id ? "border-primary bg-card" : "border-transparent hover:bg-muted"}`}>
+                <button type="button" role="tab" aria-selected={chapter.id === activeChapter?.id} onClick={() => setActiveChapterId(chapter.id)} className={`min-w-0 truncate py-2 text-sm ${chapter.id === activeChapter?.id ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{chapter.title || "Sem título"}</button>
+                <button type="button" onClick={() => closeChapterTab(chapter.id)} className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label={`Fechar ${chapter.title || "documento"}`}><X className="h-3 w-3" /></button>
+              </div>;
+            })}
+            <button type="button" onClick={addChapter} className="shrink-0 rounded-lg px-3 py-2 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Criar capítulo" title="Novo capítulo"><Plus className="h-4 w-4" /></button>
+          </div>}
+          <div className={readingMode ? "mx-auto min-w-0 max-w-3xl" : "grid min-w-0 gap-4 lg:grid-cols-[250px_minmax(0,1fr)]"}>
+          <aside className="hidden rounded-2xl border border-border bg-card p-3 shadow-sm lg:block">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-semibold">Capítulos</h2>
               <button
@@ -719,7 +782,7 @@ function Studio() {
             <div className="grid gap-1">
               {data.chapters.map((chapter, index) => (
                 <div key={chapter.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
-                  <Button variant={chapter.id === activeChapter?.id ? "secondary" : "ghost"} onClick={() => setActiveChapterId(chapter.id)} className="h-auto min-w-0 justify-start whitespace-normal px-2 py-2 text-left">
+                  <Button variant={chapter.id === activeChapter?.id ? "secondary" : "ghost"} onClick={() => openChapter(chapter.id)} className="h-auto min-w-0 justify-start whitespace-normal px-2 py-2 text-left">
                     <span className="shrink-0 text-muted-foreground">{index + 1}.</span><span className="min-w-0 break-words">{chapter.title || "Sem título"}</span>
                   </Button>
                   <div className="flex shrink-0">
@@ -729,8 +792,8 @@ function Studio() {
                 </div>
               ))}
             </div>
-          </aside>}
-          <section className={readingMode ? "min-w-0 rounded-2xl bg-background px-2 py-8 sm:px-8" : "min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-6"}>
+          </aside>
+          <section className={readingMode ? "min-w-0 rounded-2xl bg-background px-2 py-8 sm:px-8" : "min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-6 shadow-sm"}>
             {!readingMode && <input
               value={activeChapter?.title ?? ""}
               onChange={(event) => updateChapter({ title: event.target.value })}
@@ -738,11 +801,12 @@ function Studio() {
               className="mb-4 w-full border-b border-border bg-transparent pb-3 text-2xl font-semibold outline-none"
             />}
             {readingMode && <h2 className="mb-8 text-center font-serif text-3xl font-semibold">{activeChapter?.title || "Sem título"}</h2>}
-            {readingMode ? <article className="whitespace-pre-wrap font-serif text-lg leading-[2.05]">{activeChapter?.content || "Este capítulo ainda não tem conteúdo."}</article> : <textarea
-              value={activeChapter?.content ?? ""}
-              onChange={(event) => updateChapter({ content: event.target.value })}
-              placeholder="Comece a escrever aqui..."
-              className="min-h-[420px] w-full resize-y bg-transparent text-base leading-8 outline-none"
+            {readingMode ? <article className="studio-reading-content font-serif text-lg leading-[2.05]" dangerouslySetInnerHTML={{ __html: activeChapter?.contentHtml ? sanitizeStudioHtml(activeChapter.contentHtml) : (activeChapter?.content ? activeChapter.content.split(/\n\s*\n/).map((paragraph) => `<p>${paragraph.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`).join("") : "<p>Este capítulo ainda não tem conteúdo.</p>") }} /> : <StudioRichEditor
+              key={activeChapter?.id ?? "empty-chapter"}
+              chapterId={activeChapter?.id ?? "empty-chapter"}
+              html={activeChapter?.contentHtml ?? ""}
+              plainText={activeChapter?.content ?? ""}
+              onChange={({ html, text }) => updateChapter({ content: text, contentHtml: html })}
             />}
             {!readingMode && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <span className="text-xs text-muted-foreground">
@@ -846,6 +910,14 @@ function Studio() {
               )}
             </div>}
           </section>
+          </div>
+          {chapterPanelOpen && !readingMode && <div className="fixed inset-0 z-[80] bg-black/40 lg:hidden" role="presentation" onClick={() => setChapterPanelOpen(false)}>
+            <aside id="studio-chapter-drawer" role="dialog" aria-modal="true" aria-label="Navegação de capítulos" className="h-full w-[min(86vw,340px)] overflow-y-auto border-r border-border bg-card p-4 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+              <div className="mb-4 flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Sua obra</p><h2 className="mt-1 font-serif text-xl font-semibold">Capítulos</h2></div><button type="button" onClick={() => setChapterPanelOpen(false)} className="rounded-full p-2 hover:bg-muted" aria-label="Fechar painel de capítulos"><X className="h-5 w-5" /></button></div>
+              <button type="button" onClick={addChapter} className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border px-3 py-2.5 text-sm font-medium hover:bg-muted"><Plus className="h-4 w-4" /> Novo capítulo</button>
+              <div className="grid gap-1">{data.chapters.map((chapter, index) => <div key={chapter.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1"><Button variant={chapter.id === activeChapter?.id ? "secondary" : "ghost"} onClick={() => openChapter(chapter.id)} className="h-auto min-w-0 justify-start whitespace-normal px-3 py-3 text-left"><span className="mr-2 text-xs text-muted-foreground">{String(index + 1).padStart(2, "0")}</span><span className="min-w-0 break-words">{chapter.title || "Sem título"}</span></Button><div className="flex"><Button variant="ghost" size="icon" className="h-8 w-7" aria-label="Mover capítulo para cima" disabled={index === 0} onClick={() => updateWork({ chapters: moveChapter(data.chapters, chapter.id, -1) })}><ArrowUp /></Button><Button variant="ghost" size="icon" className="h-8 w-7" aria-label="Mover capítulo para baixo" disabled={index === data.chapters.length - 1} onClick={() => updateWork({ chapters: moveChapter(data.chapters, chapter.id, 1) })}><ArrowDown /></Button></div></div>)}</div>
+            </aside>
+          </div>}
         </div>
       )}
 

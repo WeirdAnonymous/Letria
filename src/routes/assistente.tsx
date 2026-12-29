@@ -1796,9 +1796,10 @@ function MemoryField({
       <textarea
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        rows={7}
+        rows={9}
+        aria-label={label}
         spellCheck
-        className="memory-field-input min-h-44 w-full resize-y rounded-xl border border-border bg-background px-4 py-3 text-[15px] leading-6 text-foreground outline-hidden transition focus:border-primary/60 focus:ring-2 focus:ring-ring/35"
+        className="memory-field-input min-h-60 w-full resize-y rounded-xl border border-border bg-background px-4 py-4 text-base leading-7 text-foreground outline-hidden transition focus:border-primary/60 focus:ring-2 focus:ring-ring/35"
         placeholder={`Anote ${label.toLowerCase()}…`}
       />
       <span className="block text-right text-[11px] text-muted-foreground">{value.length.toLocaleString("pt-BR")} caracteres</span>

@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AssistenteRouteImport } from './routes/assistente'
 import { Route as FerramentasRouteImport } from './routes/ferramentas'
 import { Route as EstudioRouteImport } from './routes/estudio'
+import { Route as EstudioSlugRouteImport } from './routes/estudio.$slug'
 import { Route as PlanosRouteImport } from './routes/planos'
 import { Route as InicioRouteImport } from './routes/inicio'
 import { Route as BibliotecaRouteImport } from './routes/biblioteca'
@@ -36,6 +37,11 @@ const FerramentasRoute = FerramentasRouteImport.update({
 const EstudioRoute = EstudioRouteImport.update({
   id: '/estudio',
   path: '/estudio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EstudioSlugRoute = EstudioSlugRouteImport.update({
+  id: '/estudio/$slug',
+  path: '/estudio/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InicioRoute = InicioRouteImport.update({
@@ -64,6 +70,9 @@ export interface FileRoutesByFullPath {
   '/assistente': typeof AssistenteRoute
   '/ferramentas': typeof FerramentasRoute
   '/estudio': typeof EstudioRoute
+  '/estudio/$slug': typeof EstudioSlugRoute
+  '/estudio/$slug': typeof EstudioSlugRoute
+  '/estudio/$slug': typeof EstudioSlugRoute
   '/planos': typeof PlanosRoute
   '/inicio': typeof InicioRoute
   '/biblioteca': typeof BibliotecaRoute
@@ -92,10 +101,10 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/assistente' | '/ferramentas' | '/estudio' | '/planos' | '/inicio' | '/biblioteca' | '/api/letria'
+  fullPaths: '/' | '/assistente' | '/ferramentas' | '/estudio' | '/estudio/$slug' | '/planos' | '/inicio' | '/biblioteca' | '/api/letria'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/assistente' | '/ferramentas' | '/estudio' | '/planos' | '/inicio' | '/biblioteca' | '/api/letria'
-  id: '__root__' | '/' | '/assistente' | '/ferramentas' | '/estudio' | '/planos' | '/inicio' | '/biblioteca' | '/api/letria'
+  to: '/' | '/assistente' | '/ferramentas' | '/estudio' | '/estudio/$slug' | '/planos' | '/inicio' | '/biblioteca' | '/api/letria'
+  id: '__root__' | '/' | '/assistente' | '/ferramentas' | '/estudio' | '/estudio/$slug' | '/planos' | '/inicio' | '/biblioteca' | '/api/letria'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -103,6 +112,7 @@ export interface RootRouteChildren {
   AssistenteRoute: typeof AssistenteRoute
   FerramentasRoute: typeof FerramentasRoute
   EstudioRoute: typeof EstudioRoute
+  EstudioSlugRoute: typeof EstudioSlugRoute
   PlanosRoute: typeof PlanosRoute
   InicioRoute: typeof InicioRoute
   BibliotecaRoute: typeof BibliotecaRoute
@@ -137,6 +147,13 @@ declare module '@tanstack/react-router' {
       path: '/estudio'
       fullPath: '/estudio'
       preLoaderRoute: typeof EstudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/estudio/$slug': {
+      id: '/estudio/$slug'
+      path: '/estudio/$slug'
+      fullPath: '/estudio/$slug'
+      preLoaderRoute: typeof EstudioSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/biblioteca': {
@@ -175,6 +192,7 @@ const rootRouteChildren: RootRouteChildren = {
   AssistenteRoute: AssistenteRoute,
   FerramentasRoute: FerramentasRoute,
   EstudioRoute: EstudioRoute,
+  EstudioSlugRoute: EstudioSlugRoute,
   PlanosRoute: PlanosRoute,
   InicioRoute: InicioRoute,
   BibliotecaRoute: BibliotecaRoute,
