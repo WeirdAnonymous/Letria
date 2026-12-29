@@ -298,16 +298,19 @@ function Inicio() {
   const shortcutsCard = hidden("shortcuts") ? null : (
     <section className="dashboard-section">
       <div className="mb-4"><p className="editorial-eyebrow">Acesso rápido</p><h2 className="mt-1 text-2xl font-semibold">Suas ferramentas</h2></div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
           { to: "/assistente" as const, label: "Lia", icon: Sparkles },
           { to: "/estudio" as const, label: "Estúdio", icon: PenLine },
+          { to: "/estudio" as const, search: { section: "write" }, label: "Write", icon: Feather },
+          { to: "/estudio" as const, search: { section: "atelier" }, label: "Ateliê", icon: WandSparkles },
           { to: "/ferramentas" as const, label: "Ferramentas", icon: BookOpen },
           { to: "/biblioteca" as const, label: "Biblioteca", icon: Library },
-        ].map(({ to, label, icon: Icon }) => (
+        ].map(({ to, search, label, icon: Icon }) => (
           <Link
-            key={to}
+            key={label}
             to={to}
+            search={search}
             className="dashboard-tool-card flex flex-col items-center gap-2 rounded-2xl border border-border bg-card p-4 text-sm font-medium transition hover:border-primary/40"
           >
             <Icon className="h-6 w-6 text-primary" strokeWidth={1.7} />
