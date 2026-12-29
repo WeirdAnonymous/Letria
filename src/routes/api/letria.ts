@@ -27,11 +27,15 @@ const modeIds = Object.keys(MODES) as [keyof typeof MODES, ...(keyof typeof MODE
 const toolIds = Object.keys(TOOLS) as [keyof typeof TOOLS, ...(keyof typeof TOOLS)[]];
 const memorySchema = z.object({
   style: z.string().max(40000).default(""),
-  synopsis: z.string().max(80000),
-  world: z.string().max(120000),
-  characters: z.string().max(160000),
-  continuity: z.string().max(120000),
+  synopsis: z.string().max(80000).default(""),
+  world: z.string().max(120000).default(""),
+  characters: z.string().max(160000).default(""),
+  continuity: z.string().max(120000).default(""),
   summary: z.string().max(120000).default(""),
+  timeline: z.string().max(120000).default(""),
+  canon: z.string().max(120000).default(""),
+  narrative: z.string().max(80000).default(""),
+  outline: z.string().max(120000).default(""),
 });
 export const requestSchema = z.union([
   z.object({
