@@ -29,6 +29,24 @@ describe("estratégia de contexto", () => {
       "Resumo da história até agora",
     );
   });
+  it("instrui a Lia a aproveitar todos os detalhes já fornecidos antes de perguntar", () => {
+    const prompt = buildChatPrompt({
+      mode: "escritor",
+      messages: [msg("user", "A personagem tem 17 anos e a festa acontece antes da aposta.")],
+    });
+    expect(prompt.system).toContain("Não pergunte novamente algo que já foi respondido");
+    expect(prompt.system).toContain("Monte a sequência temporal");
+  });
+  it("define a Lia como escritora autônoma e assistente, com alternância entre papéis", () => {
+    const prompt = buildChatPrompt({
+      mode: "escritor",
+      messages: [msg("user", "Inventa um romance e escreve por conta própria.")],
+    });
+    expect(prompt.system).toContain("COMO ESCRITORA AUTÔNOMA");
+    expect(prompt.system).toContain("COMO ASSISTENTE DO AUTOR");
+    expect(prompt.system).toContain("ALTERNÂNCIA NATURAL");
+    expect(prompt.system).toContain("Não substitua a tarefa por uma lista do que você poderia fazer");
+  });
 });
 
 describe("identificação do tipo de pedido", () => {
