@@ -2,7 +2,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   BookOpen, Menu, Moon, PenLine, Sparkles, Sun, X,
-  Library, Search, Palette, FilePenLine, House, Wrench, Gem,
+  Library, Search, House, Wrench, Gem,
   PanelLeftClose, PanelLeftOpen, ArrowLeft,
 } from "lucide-react";
 import liaAvatar from "@/assets/lia-avatar.jpg";
@@ -62,8 +62,6 @@ const groups = [
 
 export function SiteHeader() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const routeSearch = useRouterState({ select: (state) => state.location.search as Record<string, unknown> });
-  const studioSection = typeof routeSearch["section"] === "string" ? routeSearch["section"] : "manuscript";
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
