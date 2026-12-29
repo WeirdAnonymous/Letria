@@ -122,6 +122,7 @@
   main { min-width: 0; overflow-wrap: anywhere; }
   main input, main select, main textarea { min-width: 0; max-width: 100%; }
   button, a { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   ::selection { background: color-mix(in oklab, var(--primary) 24%, transparent); }
 }
 
@@ -234,6 +235,99 @@
     font-size: .9rem;
     font-weight: 700;
   }
+}
+
+
+
+/* Letria visual refresh — dashboard, leitura e composição do chat */
+@layer components {
+  .site-header {
+    background: color-mix(in oklab, oklch(0.22 0.055 302) 96%, transparent);
+    border-bottom-color: oklch(1 0 0 / 12%);
+    box-shadow: 0 10px 32px -24px oklch(0.12 0.04 300 / 65%);
+  }
+  .site-header .nav-link { color: oklch(0.9 0.025 305); padding: .56rem .66rem; font-size: .82rem; }
+  .site-header .mobile-nav-link { color: oklch(0.9 0.025 305); }
+  .site-header .mobile-nav-link-active { background: oklch(0.36 0.075 305); color: white; }
+  .site-header .nav-link:hover,
+  .site-header .nav-link-active { background: oklch(0.36 0.075 305); color: white; }
+  .site-header .icon-button,
+  .site-header button { color: oklch(0.93 0.02 305); }
+  .site-header .icon-button:hover { background: oklch(0.34 0.065 305); border-color: oklch(1 0 0 / 15%); }
+  .site-header [data-slot="sheet-content"] { background: oklch(0.22 0.055 302); }
+  .site-header a[aria-label="Letria, início"] span { color: white; }
+  .dashboard-shell { isolation: isolate; }
+  .dashboard-hero {
+    background:
+      radial-gradient(ellipse at 82% 12%, oklch(0.83 0.09 315 / 72%), transparent 36%),
+      radial-gradient(ellipse at 8% 92%, oklch(0.91 0.055 75 / 78%), transparent 48%),
+      linear-gradient(118deg, oklch(0.94 0.045 310), oklch(0.985 0.012 78) 60%, oklch(0.93 0.045 315));
+  }
+  .dashboard-hero::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 auto;
+    width: min(42%, 28rem);
+    height: 100%;
+    pointer-events: none;
+    opacity: .18;
+    background: radial-gradient(ellipse at 70% 55%, var(--primary-glow), transparent 68%);
+  }
+  .dashboard-section { min-width: 0; }
+  .dashboard-project-card {
+    min-height: 7.75rem;
+    box-shadow: 0 8px 26px -23px oklch(0.3 0.06 305 / 45%);
+  }
+  .dashboard-project-card:hover,
+  .dashboard-tool-card:hover,
+  .dashboard-suggestion-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 34px -26px oklch(0.32 0.09 305 / 48%);
+  }
+  .dashboard-tool-card { min-height: 6.4rem; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+  .dashboard-suggestion-card {
+    display: flex;
+    min-height: 12rem;
+    flex-direction: column;
+    align-items: flex-start;
+    border: 1px solid var(--border);
+    border-radius: 1.35rem;
+    background: linear-gradient(145deg, var(--card), color-mix(in oklab, var(--secondary) 48%, var(--card)));
+    padding: 1.15rem;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+  }
+  .dashboard-suggestion-icon {
+    display: grid;
+    height: 2.6rem;
+    width: 2.6rem;
+    place-items: center;
+    border-radius: .95rem;
+    background: var(--secondary);
+    color: var(--primary);
+  }
+  .dashboard-lia-card { background: linear-gradient(155deg, var(--card), color-mix(in oklab, var(--secondary) 55%, var(--card))); }
+  .chat-shell { min-height: 0; }
+  .chat-bubble { box-shadow: 0 7px 24px -23px oklch(0.2 0.04 305 / 55%); }
+  .chat-composer { box-shadow: 0 14px 38px -25px oklch(0.22 0.08 305 / 48%); }
+  .chat-composer-action { min-height: 2.9rem; min-width: 2.9rem; display: inline-grid; place-items: center; }
+  .chat-send-button { min-height: 2.9rem; min-width: 2.9rem; display: inline-grid; place-items: center; }
+  .memory-editor-grid { grid-template-columns: minmax(0, 1fr); }
+  .memory-field-input { min-height: 11rem; line-height: 1.65; }
+  .memory-field-input:focus { background: color-mix(in oklab, var(--background) 94%, var(--secondary)); }
+}
+
+@media (min-width: 1024px) {
+  .dashboard-shell { padding-top: 2rem; }
+  .dashboard-hero { min-height: 13rem; }
+  .memory-editor-grid { gap: 1.25rem; }
+}
+
+@media (max-width: 640px) {
+  .dashboard-hero { border-radius: 1.35rem; }
+  .dashboard-hero h1 { font-size: 1.9rem; }
+  .chat-shell { height: calc(100dvh - 4rem); padding-inline: .65rem; }
+  .chat-composer { margin-bottom: max(.5rem, env(safe-area-inset-bottom)); }
+  .memory-field-input { min-height: 9.5rem; font-size: 15px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
