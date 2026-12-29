@@ -624,3 +624,12 @@
     white-space: nowrap;
   }
 }
+/* Ajustes de leitura e composição em telas pequenas e grandes. */
+@layer components {
+  .memory-field-input { min-height: 15rem; font-size: 1rem; line-height: 1.75; }
+  .chat-input { min-height: 5rem; line-height: 1.7; }
+}
+@media (max-width: 640px) {
+  .memory-field-input { min-height: 12rem; font-size: 1rem; line-height: 1.7; }
+  .chat-input { min-height: 5rem; max-height: min(14rem, 38dvh); }
+}
