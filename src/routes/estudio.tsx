@@ -152,7 +152,7 @@ export function Studio({ initialSlug }: { initialSlug?: string } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [target.work, target.chapter, target.kind]);
+  }, [target.work, target.chapter, target.kind, initialSlug]);
 
   useEffect(() => {
     if (!hydrated || !library) return;
@@ -161,7 +161,7 @@ export function Studio({ initialSlug }: { initialSlug?: string } = {}) {
 
   function navigateToWork(work: StudioWork) {
     const slug = slugifyWorkTitle(work.title);
-    void navigate({ to: `/estudio/${slug}` as never });
+    void navigate({ to: `/estudio/${slug}` as never, search: { work: work.id } as never });
   }
 
   function selectWork(workId: string) {
