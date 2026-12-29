@@ -38,7 +38,7 @@ export type Intent = "conversar" | "cena" | "revisar" | "planejar" | "alterar_pr
 const INTENT_PATTERNS: [Intent, RegExp][] = [
   [
     "criar_obra",
-    /\b(crie|cria|criar|escreva|escreve|escrever|desenvolva|desenvolver|invente|inventa|inventar|faz|faca|produza|produzir|construa|construir)\b.{0,100}\b(livro|romance|novela|historia|obra|saga|conto)\b|\b(livro|romance|novela|historia|obra|saga|conto)\b.{0,100}\b(do zero|inteiro|completo|por conta propria|sozinha|sozinho)\b/,
+    /\b(crie|cria|criar|escreva|escreve|escrever|desenvolva|desenvolver|invente|inventa|inventar|faz|faca|produza|produzir|construa|construir|quero|gostaria)\b.{0,120}\b(livro|romance|novela|historia|obra|saga|conto|trilogia)\b|\b(livro|romance|novela|historia|obra|saga|conto|trilogia)\b.{0,120}\b(do zero|inteiro|completo|por conta propria|sozinha|sozinho|escrever)\b/,
   ],
   [
     "alterar_projeto",

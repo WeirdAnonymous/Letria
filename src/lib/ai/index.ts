@@ -5,6 +5,7 @@ import { ADULT_MODE_SAFETY, JUVENILE_MODE_SAFETY, LIA_SAFETY } from "./lia-safet
 import { LIA_WRITING_RULES, MODE_RULES } from "./lia-writing-rules";
 import { projectMemoryPrompt } from "./lia-memory";
 import { detectIntent, fitHistory, INTENT_GUIDANCE, type ContextMessage } from "./lia-context";
+import { bookWorkflowGuidance } from "./book-workflow";
 
 export const LIA_BASE = `${LIA_PERSONALITY}
 
@@ -88,6 +89,7 @@ ${modeSafety}
 
 ${MODE_RULES[input.mode]}
 ${MODES[input.mode].hint}
+${bookWorkflowGuidance(input.mode, intent, lastUser)}
 Leitura do pedido atual: ${INTENT_GUIDANCE[intent]}${toneGuidance(input.tone)}${historyNote}${
     dropped > 0
       ? `\nMensagens mais antigas desta conversa (${dropped}) não foram enviadas; use o "Resumo da história até agora" da memória para lembrar delas.`
@@ -135,3 +137,4 @@ export {
   ADULT_MODE_SAFETY,
 } from "./lia-safety";
 export { projectMemoryPrompt, selectRelevant } from "./lia-memory";
+export { bookWorkflowGuidance } from "./book-workflow";
