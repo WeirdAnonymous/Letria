@@ -1018,12 +1018,22 @@
   .chat-send-button { border-radius: 1rem; transition: transform .16s ease, box-shadow .16s ease; }
   .chat-send-button:active { transform: scale(.96); }
   .studio-workspace { gap: 1.5rem; }
-  .studio-workspace textarea,
-  .studio-workspace [contenteditable="true"] {
+  .studio-workspace .manuscript-editor {
+    min-height: min(68vh, 58rem);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    padding: clamp(.4rem, 1.5vw, 1.25rem);
     font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
-    font-size: 1.06rem;
-    line-height: 1.85;
+    font-size: 1.08rem;
+    line-height: 1.9;
     letter-spacing: .003em;
+    color: var(--foreground);
+    caret-color: var(--primary);
+  }
+  .studio-workspace .manuscript-editor:focus-visible {
+    outline: 0;
+    box-shadow: inset 0 -1px color-mix(in oklab, var(--primary) 25%, transparent);
   }
   .library-workspace article { border-radius: 1.2rem; }
   .library-workspace article:hover { box-shadow: var(--shadow-elegant); }
@@ -1045,8 +1055,7 @@
   .dashboard-tool-card { min-height: 4.2rem; padding: .7rem .75rem; font-size: .84rem; }
   .dashboard-project-card { min-height: 8.25rem; }
   .mobile-nav-panel { border-radius: 0 1.2rem 1.2rem 0; }
-  .studio-workspace textarea,
-  .studio-workspace [contenteditable="true"] { font-size: 1rem; line-height: 1.8; }
+  .studio-workspace .manuscript-editor { font-size: 1rem; line-height: 1.85; padding-inline: .25rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .surface-card:hover, .dashboard-project-card:hover, .dashboard-tool-card:hover, .dashboard-suggestion-card:hover { transform: none; }
