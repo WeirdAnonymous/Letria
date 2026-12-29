@@ -749,7 +749,7 @@ function Studio() {
               value={activeChapter?.content ?? ""}
               onChange={(event) => updateChapter({ content: event.target.value })}
               placeholder="Comece a escrever aqui..."
-              className="min-h-[420px] w-full resize-y bg-transparent text-base leading-8 outline-none"
+              className="manuscript-editor min-h-[420px] w-full resize-y bg-transparent text-base leading-8 outline-none"
             />}
             {!readingMode && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <span className="text-xs text-muted-foreground">
