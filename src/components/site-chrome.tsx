@@ -15,6 +15,7 @@ import {
   Search,
   Palette,
   FilePenLine,
+  House,
 } from "lucide-react";
 import liaAvatar from "@/assets/lia-avatar.jpg";
 import { Button } from "@/components/ui/button";
@@ -62,6 +63,7 @@ function ThemeToggle() {
 }
 
 const navigation = [
+  { to: "/inicio" as const, label: "Início", icon: House },
   { to: "/assistente" as const, label: "Lia", icon: Sparkles },
   { to: "/estudio" as const, label: "Estúdio", icon: PenLine },
   { to: "/ferramentas" as const, label: "Ferramentas", icon: BookOpen },
