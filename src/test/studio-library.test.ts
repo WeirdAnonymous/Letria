@@ -58,6 +58,30 @@ describe("Biblioteca integrada ao Estúdio", () => {
     expect(context).toContain("Ana abre a carta");
   });
 
+  it("prioriza personagens e capítulos relacionados ao pedido sem reordenar a cronologia", () => {
+    const library = createEmptyLibrary();
+    const work = library.works[0]!;
+    work.characters = [
+      { id: "c1", name: "Bruno", age: "", role: "", appearance: "", personality: "", description: "Mora na cidade", relationships: "", secrets: "" },
+      { id: "c2", name: "Hana Tachibana", age: "12", role: "Aliada", appearance: "", personality: "Observadora", description: "Conhece o segredo", relationships: "", secrets: "" },
+    ];
+    work.timeline = [
+      { id: "t1", date: "Dia 1", title: "Chegada", description: "A família chega à cidade." },
+      { id: "t2", date: "Dia 2", title: "O segredo de Hana", description: "Hana revela a carta." },
+      { id: "t3", date: "Dia 3", title: "Rotina", description: "Bruno vai trabalhar." },
+    ];
+    work.chapters = [
+      { id: "ch1", title: "A cidade", content: "Bruno caminha pela cidade antiga." },
+      { id: "ch2", title: "A carta", content: "Hana Tachibana encontra a carta e descobre o segredo." },
+      { id: "ch3", title: "O trabalho", content: "Bruno começa um novo trabalho." },
+    ];
+    const context = buildStudioContextForChat(work, "O que Hana Tachibana descobre sobre a carta?");
+    expect(context).toContain("Hana Tachibana");
+    expect(context).toContain("O segredo de Hana");
+    expect(context).toContain("Hana Tachibana encontra a carta");
+    expect(context.indexOf("1. Dia 1")).toBeLessThan(context.indexOf("2. Dia 2"));
+  });
+
   it("usa somente materiais associados à obra solicitada", () => {
     const context = buildLibraryContext([
       item({ workId: "work-1" }),
