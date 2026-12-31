@@ -60,6 +60,8 @@ export function SiteHeader() {
   </>;
 }
 
-export function LiaAvatar({ className = "h-9 w-9" }: { className?: string }) { return <img src={liaAvatar} alt="Lia" className={`${className} shrink-0 rounded-full object-cover object-top ring-2 ring-white/70`} />; }\n\nexport function LiaHelp() {
+export function LiaAvatar({ className = "h-9 w-9" }: { className?: string }) { return <img src={liaAvatar} alt="Lia" className={`${className} shrink-0 rounded-full object-cover object-top ring-2 ring-white/70`} />; }
+
+export function LiaHelp() {
   return <Link to="/assistente" className="folio-lia-float"><LiaAvatar className="h-10 w-10"/><span><b>Uma ideia na cabeça?</b><small>Converse com a Lia</small></span><ArrowUpRight size={17}/></Link>;
 }
