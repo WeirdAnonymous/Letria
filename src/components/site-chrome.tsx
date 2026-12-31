@@ -2,7 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, BookOpen, Command, Feather, FolderOpen, Library, Menu, Moon, PenLine, Search, Settings2, Sparkles, Sun, X } from "lucide-react";
 import { AccountButton } from "@/components/account-button";
-import { LiaAvatar } from "@/components/site-chrome";
+import liaAvatar from "@/assets/lia-avatar.jpg";
 
 const items = [
   { to: "/inicio" as const, label: "Visão geral", icon: BookOpen },
@@ -60,6 +60,6 @@ export function SiteHeader() {
   </>;
 }
 
-export function LiaHelp() {
+function LiaAvatar({ className = "h-9 w-9" }: { className?: string }) { return <img src={liaAvatar} alt="Lia" className={`${className} shrink-0 rounded-full object-cover object-top ring-2 ring-white/70`} />; }\n\nexport function LiaHelp() {
   return <Link to="/assistente" className="folio-lia-float"><LiaAvatar className="h-10 w-10"/><span><b>Uma ideia na cabeça?</b><small>Converse com a Lia</small></span><ArrowUpRight size={17}/></Link>;
 }
