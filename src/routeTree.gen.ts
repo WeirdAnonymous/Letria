@@ -77,10 +77,6 @@ export interface FileRoutesByFullPath {
   '/biblioteca': typeof BibliotecaRoute
   '/atelie': typeof AtelieRoute
   '/write': typeof WriteRoute
-  '/atelie': typeof AtelieRoute
-  '/write': typeof WriteRoute
-  '/atelie': typeof AtelieRoute
-  '/write': typeof WriteRoute
   '/api/letria': typeof ApiLetriaRoute
 }
 export interface FileRoutesByTo {
@@ -91,6 +87,8 @@ export interface FileRoutesByTo {
   '/planos': typeof PlanosRoute
   '/inicio': typeof InicioRoute
   '/biblioteca': typeof BibliotecaRoute
+  '/atelie': typeof AtelieRoute
+  '/write': typeof WriteRoute
   '/api/letria': typeof ApiLetriaRoute
 }
 export interface FileRoutesById {
@@ -102,6 +100,8 @@ export interface FileRoutesById {
   '/planos': typeof PlanosRoute
   '/inicio': typeof InicioRoute
   '/biblioteca': typeof BibliotecaRoute
+  '/atelie': typeof AtelieRoute
+  '/write': typeof WriteRoute
   '/api/letria': typeof ApiLetriaRoute
 }
 export interface FileRouteTypes {
