@@ -758,3 +758,43 @@
   .folio-section-heading h2 { font-size:1.5rem; }.folio-work-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.folio-work-card,.folio-new-work { min-height:10.5rem; padding:.8rem; }.folio-work-card-title { font-size:1rem; }.folio-tool-grid { grid-template-columns:1fr; }.folio-empty-work { align-items:flex-start; flex-wrap:wrap; }.folio-empty-work>a { margin-left:3.8rem; }.folio-footer { flex-direction:column; gap:.4rem; }.folio-lia-float { right:.7rem; bottom:.7rem; }
 }
 @media (prefers-reduced-motion:reduce) { .folio-work-card,.folio-tool-card,.folio-primary-link { transition:none!important; } }
+
+
+/* Letria 1.0 — writing surfaces */
+.chat-shell { width:min(100%,64rem); padding-top:.65rem; }
+.chat-shell>div:first-child { min-height:3.5rem; border-color:var(--border); }
+.chat-shell>div.min-h-0 { padding:1.35rem clamp(.25rem,2vw,1.4rem) 1rem; scrollbar-gutter:stable; }
+.chat-shell .chat-bubble { border-radius:1.1rem 1.1rem 1.1rem .25rem; border-color:#e5dce2; box-shadow:0 5px 20px #382b3510; }
+.dark .chat-shell .chat-bubble { border-color:#4c414a; }
+.chat-shell .chat-user-bubble { border-radius:1.1rem 1.1rem .25rem 1.1rem; background:#e9e0e7; }
+.dark .chat-shell .chat-user-bubble { background:#493e48; }
+.chat-shell .chat-composer { border-color:#d9cdd5; box-shadow:0 14px 38px #34283318; }
+.dark .chat-shell .chat-composer { border-color:#514450; }
+.chat-shell .chat-input { background:color-mix(in srgb,var(--background) 80%,var(--card)); }
+.studio-workspace,.atelier-workspace,.library-workspace { padding-top:clamp(1.5rem,3vw,2.8rem); }
+.studio-workspace>div:first-child h1,.atelier-workspace header h1,.library-workspace h1 { font-family:Georgia,serif; font-weight:500; letter-spacing:-.045em; }
+.studio-workspace>div:first-child { border-bottom:1px solid var(--border); padding-bottom:1.35rem; }
+.studio-workspace>div:first-child>div:first-child>p:first-child,.atelier-workspace header>div>p:first-child,.library-workspace>div:first-child>div>p:first-child { color:#96748b; font-size:.62rem; font-weight:800; letter-spacing:.17em; }
+.studio-workspace section,.library-workspace article { border-color:var(--border); }
+.studio-workspace textarea,.studio-workspace input,.studio-workspace select,.library-workspace input,.library-workspace textarea,.library-workspace select,.atelier-workspace input,.atelier-workspace textarea,.atelier-workspace select { border-color:var(--border); }
+.studio-workspace textarea:focus,.studio-workspace input:focus,.library-workspace input:focus,.library-workspace textarea:focus,.atelier-workspace textarea:focus,.atelier-workspace input:focus { outline:2px solid color-mix(in srgb,var(--ring) 38%,transparent); outline-offset:2px; }
+.studio-workspace>div:nth-of-type(2) { border:1px solid var(--border); border-radius:1rem; background:var(--card); padding:.65rem; }
+.studio-workspace>div:nth-of-type(2) input { font-size:.8rem; }
+.studio-workspace section textarea { line-height:1.85; }
+.studio-workspace section:has(>article) { box-shadow:0 8px 24px #33262a08; }
+.atelier-workspace header { border-color:var(--border); }
+.atelier-workspace header h1 { font-size:clamp(2.5rem,5vw,3.5rem); }
+.atelier-workspace>div>aside { border-right:1px solid var(--border); padding-right:1rem; }
+.atelier-workspace>div>section { border:1px solid var(--border); border-radius:1rem; background:var(--card); padding:clamp(1rem,2.5vw,1.7rem); }
+.atelier-workspace>div>section textarea { min-height:55vh; border:0; background:transparent; font-family:Georgia,serif; font-size:1.05rem; line-height:1.9; }
+.library-workspace article { box-shadow:0 7px 22px #33262a08; }
+.library-workspace article:hover { border-color:#b99caf; }
+@media (max-width:720px) {
+  .chat-shell { height:calc(100dvh - 4.1rem); min-height:0; padding-inline:.6rem; }
+  .chat-shell>div:first-child { gap:.35rem; }
+  .chat-shell>div.min-h-0 { padding:1rem .15rem .7rem; }
+  .chat-shell .chat-composer { margin-bottom:.45rem; }
+  .studio-workspace>div:first-child { gap:1rem; }
+  .atelier-workspace>div>aside { border-right:0; border-bottom:1px solid var(--border); padding:0 0 1rem; }
+  .atelier-workspace>div>section textarea { min-height:48vh; }
+}
