@@ -1,11 +1,11 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, BookOpen, Command, Feather, FolderOpen, Library, Menu, Moon, PenLine, Search, Settings2, Sparkles, Sun, X } from "lucide-react";
+import { ArrowUpRight, BookOpen, Feather, FolderOpen, Library, Menu, Moon, PenLine, Search, Settings2, Sparkles, Sun, X } from "lucide-react";
 import { AccountButton } from "@/components/account-button";
 import liaAvatar from "@/assets/lia-avatar.jpg";
 
 const items = [
-  { to: "/inicio" as const, label: "Visão geral", icon: BookOpen },
+  { to: "/" as const, label: "Visão geral", icon: BookOpen },
   { to: "/assistente" as const, label: "Conversar com Lia", icon: Sparkles },
   { to: "/estudio" as const, label: "Obras", icon: Feather },
   { to: "/write" as const, label: "Escrita livre", icon: PenLine },
