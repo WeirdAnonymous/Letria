@@ -5,6 +5,7 @@ import { hydrateLocalData, readStudio } from "@/lib/local-data";
 import { type StudioWork, countStudioWords } from "@/lib/studio-data";
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>): { work?: string } => typeof search["work"] === "string" ? { work: search["work"] } : {},
   head: () => ({ meta: [
     { title: "Letria — Seu espaço de criação" },
     { name: "description", content: "Um espaço para escrever, imaginar e desenvolver histórias com a Lia." },
