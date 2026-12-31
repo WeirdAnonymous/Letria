@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, FileText, Library, Plus, Sparkles, WandSparkles } from "lucide-react";
-import { hydrateLocalData } from "@/lib/local-data";
-import { readStudio, type StudioWork, countStudioWords } from "@/lib/studio-data";
+import { hydrateLocalData, readStudio } from "@/lib/local-data";
+import { type StudioWork, countStudioWords } from "@/lib/studio-data";
 
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
