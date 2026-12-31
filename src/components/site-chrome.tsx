@@ -38,7 +38,7 @@ export function SiteHeader() {
       </Link>
       <div className="folio-top-center"><span className="folio-status-dot"/><span>Seu espaço está pronto para criar</span></div>
       <div className="folio-top-actions">
-        <Link to="/busca" className="folio-icon-button" aria-label="Buscar"><Search size={17}/></Link>
+        <Link to="/biblioteca" className="folio-icon-button" aria-label="Buscar"><Search size={17}/></Link>
         <ThemeControl/>
         <AccountButton/>
         <button className="folio-icon-button folio-mobile-menu" type="button" onClick={() => setMenu(v => !v)} aria-label={menu ? "Fechar menu" : "Abrir menu"}>{menu ? <X size={19}/> : <Menu size={19}/>}</button>
