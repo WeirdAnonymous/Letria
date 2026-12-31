@@ -281,7 +281,22 @@ function Assistente() {
           Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
       );
       setProjects(initial);
-      setActiveId(initial.find((p) => p.id === requestedProject)?.id ?? initial[0]?.id ?? "");
+      let handoffProject = "";
+      let handoffPrompt = "";
+      try {
+        handoffProject = window.sessionStorage.getItem("letria.open-project") ?? "";
+        handoffPrompt = window.sessionStorage.getItem("letria.pending-prompt") ?? "";
+        window.sessionStorage.removeItem("letria.open-project");
+        window.sessionStorage.removeItem("letria.pending-prompt");
+      } catch {
+        // A conversa continua disponível mesmo quando o armazenamento de sessão está bloqueado.
+      }
+      setActiveId(
+        initial.find((p) => p.id === requestedProject)?.id ??
+        initial.find((p) => p.id === handoffProject)?.id ??
+        initial[0]?.id ?? "",
+      );
+      if (handoffPrompt.trim()) setInput(handoffPrompt);
       try {
         const stored = window.localStorage.getItem("letria.autoMemory.v1");
         if (stored === "0" || stored === "false") setAutoMemory(false);
